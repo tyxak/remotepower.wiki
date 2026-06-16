@@ -1,0 +1,1 @@
+[RemotePower](https://github.com/tyxak/remotepower) · [README](https://github.com/tyxak/remotepower/blob/main/README.md) · [CHANGELOG](https://github.com/tyxak/remotepower/blob/main/CHANGELOG.md) · [remotepower.tvipper.com](https://remotepower.tvipper.com/) — generated from `docs/`, do not edit pages here directly.
