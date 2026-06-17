@@ -1,8 +1,55 @@
 # Installation
 
-The fastest path. Three commands on the server, two on the client.
+## Quickest path
 
-### Server
+**Server — Docker (recommended):**
+
+```bash
+docker compose up -d        # self-signed HTTPS on first boot; admin password printed to `docker logs remotepower`
+```
+
+**Server — bare-metal wizard:**
+
+```bash
+git clone https://github.com/tyxak/remotepower && cd remotepower
+sudo bash install.sh        # one wizard: nginx + app + TLS + admin — you never edit an nginx file
+```
+
+HTTPS is automatic: a self-signed CA by default (agents pin it), or a real
+Let's Encrypt cert when you give a public domain. Open the printed URL and log in.
+
+**Add a device — one line, nothing to configure.** In the dashboard,
+*Add device → Quick install command*, then on the target host:
+
+```bash
+wget -qO- "https://your-server/install?t=<token>" | sudo sh
+```
+
+It downloads the **signed** agent, verifies its checksum, enrols with the baked
+one-time token, and the host appears **by its hostname** within ~60 seconds.
+
+**Push to many hosts over SSH at once.** From the server checkout, name the hosts
+to enrol:
+
+```bash
+sudo bash install.sh agent push --server https://your-server --token <token> user@host1 [user@host2 ...]
+```
+
+Each invocation enrols exactly the hosts you name (using the `--token` you pass),
+SSHing in to install and start the agent on each.
+
+**Uninstall:** `sudo bash install.sh uninstall` (keeps your data; `--purge` to
+wipe it) · agent: `wget -qO- https://your-server/install | sudo sh -s -- --uninstall`.
+
+---
+
+## Detailed paths
+
+The sections below cover the individual scripts, the Arch/AUR package, Windows /
+macOS clients, advanced TLS and Ansible — reach for them when the quick path
+above isn't enough.
+
+### Server (script)
 
 ```bash
 git clone https://github.com/tyxak/remotepower
@@ -61,7 +108,7 @@ server leaf and prints the CA fingerprint; enrol agents with
 `install-client.sh --ca-fingerprint <sha256>` so they trust it. Renewing the
 server cert never touches the clients, and switching to a real cert later is a
 server-only change. Full guide and decision tree:
-[`docs/tls-selfsigned.md`](tls-selfsigned).
+[`docs/tls-selfsigned`](tls-selfsigned).
 
 For a hardened production nginx config (TLS 1.2+, OCSP, rate-limiting,
 IP allowlist), see [`deploy/nginx/remotepower.conf`](../deploy/nginx/remotepower.conf).
@@ -133,7 +180,7 @@ This creates a SEPARATE vhost — different data dir (`/var/lib/remotepower-demo
 **Pull the prebuilt image** (published to the GitHub Container Registry on every release; multi-arch — `amd64` and `arm64`, so it runs on x86 servers and ARM SBCs alike):
 
 ```bash
-docker pull ghcr.io/tyxak/remotepower:latest      # or pin a version, e.g. :4.6.0
+docker pull ghcr.io/tyxak/remotepower:latest      # or pin a version, e.g. :4.8.0
 docker run -d --name remotepower -p 8085:8080 -v remotepower-data:/var/lib/remotepower \
   ghcr.io/tyxak/remotepower:latest
 ```
