@@ -58,9 +58,9 @@
 - [Keyboard shortcuts](keyboard-shortcuts)
 
 **Release notes**
+- [v4.9.0](v4.9.0)
 - [v4.8.0](v4.8.0)
 - [v4.7.0](v4.7.0)
 - [v4.6.1](v4.6.1)
 - [v4.6.0](v4.6.0)
-- [v4.5.0](v4.5.0)
 - [Update history](update-history)

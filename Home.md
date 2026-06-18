@@ -4,8 +4,8 @@
 Linux, Windows, and macOS — with agent and agentless devices, a homelab
 integrations layer, and an AI assistant. Single Python backend, no build step.
 
-> Current release: **v4.8.0 "OnboardingMatters"** — see the
-> [v4.8.0 release notes](v4.8.0). Full history in
+> Current release: **v4.9.0 "ResolutionMatters"** — see the
+> [v4.9.0 release notes](v4.9.0). Full history in
 > [CHANGELOG.md](https://github.com/tyxak/remotepower/blob/main/CHANGELOG.md).
 
 This wiki is generated from the project's `docs/` tree. The repository
@@ -59,5 +59,5 @@ fastest start; the pages below go deep.
 
 ## Release notes
 
-- **[v4.8.0](v4.8.0)** · **[v4.7.0](v4.7.0)** · **[v4.6.1](v4.6.1)** · **[v4.6.0](v4.6.0)** · **[v4.5.0](v4.5.0)**
+- **[v4.9.0](v4.9.0)** · **[v4.8.0](v4.8.0)** · **[v4.7.0](v4.7.0)** · **[v4.6.1](v4.6.1)** · **[v4.6.0](v4.6.0)**
 - **[Update history](update-history)** · [Full CHANGELOG](https://github.com/tyxak/remotepower/blob/main/CHANGELOG.md)
