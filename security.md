@@ -16,32 +16,69 @@
 
 ## Independent security testing
 
-Each release is scanned with an external toolchain in addition to the code-level
-review and CI guardrails. **v4.7.0** — the homelab/fleet software integrations +
-containerized-agent release — was independently penetration-tested with
-[wapiti](https://wapiti-scanner.github.io/), [nikto](https://github.com/sullo/nikto),
-[nuclei](https://github.com/projectdiscovery/nuclei), [bandit](https://github.com/PyCQA/bandit)
-and [OWASP ZAP](https://www.zaproxy.org/) and **passed clean** (no findings). The
-new outbound integration subsystem reuses the same connect-time SSRF guard
-(loopback / link-local / cloud-metadata refused, peer IP re-validated, no
-redirects) as every other outbound feature, with credentials redacted from API
-responses and the raw URL admin-only.
+**The bar: no Critical, High, or Medium severity finding ships.** Anything that
+could be exploited is fixed before release, on both the server and the agent.
 
-**v4.4.0 was independently scanned with [wapiti](https://wapiti-scanner.github.io/),
-[nikto](https://github.com/sullo/nikto), [nuclei](https://github.com/projectdiscovery/nuclei),
-[bandit](https://github.com/PyCQA/bandit) and [OWASP ZAP](https://www.zaproxy.org/)
-and passed clean** (no exploitable findings) — see
-security-review-4.4.0, the security-themed release
-(authorized scanning, passkeys, SAML, the audit hash-chain, and the CRITICAL
-admin-gate escalation fix). The most recent full review,
-security-review-4.6.0, re-audited the server and
-agent (SSRF parity, resolved-role checks, agent credential-storage hardening).
-v4.8.0 was likewise scanned with wapiti, nikto, nuclei, bandit and OWASP ZAP and
-passed clean. The strict Content-Security-Policy
-(`default-src 'self'`, no `unsafe-inline`), full security-header set (HSTS,
-X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy,
-COOP/CORP), same-origin enforcement on state-changing requests, and the SSRF-safe
-fetch path (peer-IP revalidation + no-redirect) were all verified live.
+Each release is reviewed for security at the code level and scanned with an
+external toolchain in addition to the CI guardrails. The current release,
+**v5.0.0**, underwent a whole-project server + agent security review with SAST
+tooling, held to the same bar — **no Critical, High, or Medium finding ships** —
+see security-review-5.0.0. The previous release,
+**v4.10.0**, had the same whole-project audit and **passed clean** — see
+security-review-4.10.0. The v4.10.0
+headline surface, the **Security → Firewall** page (view/edit
+nftables/iptables/ufw/firewalld rules and fail2ban jails), is safe by
+construction: every edit is **server-validated against a strict character
+allowlist, permission-gated, written to the audited command queue, and skipped on
+quarantined hosts** — there is no path from the UI to a command the operator could
+not already run with that permission.
+
+### Control-plane hardening (v5.0.0)
+
+v5.0.0 strengthens the trust boundary around the agents and the secrets store:
+
+- **Mutual-TLS agent authentication.** Agents can present a CA-verified **client
+  certificate** on every connection, pinned per device, so the server accepts
+  heartbeats only from a known agent — not merely from anyone holding an
+  enrolment token. Optional and additive; enable it per device or enforce it
+  fleet-wide once every agent has a certificate.
+- **Encrypted disaster-recovery backups.** Data backups can be encrypted **at
+  rest with AES-256-GCM**, with the key derived via **PBKDF2-SHA256** from a
+  passphrase supplied in the environment — the passphrase is never written to
+  disk. Restore is symmetric.
+- **Break-glass credential reveals.** Revealing a stored credential can require a
+  **two-person rule**: one operator requests, a second admin approves, and the
+  full exchange is written to the immutable audit log and raises a
+  `vault_break_glass` alert — so no single account can read the most sensitive
+  secrets alone.
+- **Per-API-key rate limiting.** Each named API key carries its own request
+  budget, enforced independently of the per-IP login throttle, so a leaked or
+  runaway automation key can't exhaust the server.
+- **Guided self-update with no shell.** The optional server self-update runs an
+  absolute script path that an admin configures by hand; it is run directly (never
+  through a shell), admin-only, and audit-logged, and stays disabled until set.
+- **Login banner / security notice.** An optional plain-text notice shown above
+  the sign-in form (for example "Authorized use only. Activity is monitored."),
+  surfaced before authentication.
+
+Recent releases were independently penetration-tested with
+[wapiti](https://wapiti-scanner.github.io/), [nikto](https://github.com/sullo/nikto),
+[nuclei](https://github.com/projectdiscovery/nuclei), [bandit](https://github.com/PyCQA/bandit),
+[semgrep](https://semgrep.dev/), [gitleaks](https://github.com/gitleaks/gitleaks)
+and [OWASP ZAP](https://www.zaproxy.org/), each passing clean: **v4.7.0** (homelab
+integrations + containerized agent), **v4.8.0** (onboarding + DMARC monitor),
+**v4.9.0** (DNS dashboard + resolver health), **v4.10.0** (firewall/fail2ban) and
+**v5.0.0** (control-plane hardening + scale).
+Every outbound feature — integrations, DNS providers, AI providers, web-push and
+the monitors — reuses the same connect-time SSRF guard (loopback / link-local /
+cloud-metadata refused, peer IP re-validated, no redirects), with credentials
+redacted from API responses and raw URLs kept admin-only. The strict
+Content-Security-Policy (`default-src 'self'`, no `unsafe-inline`), full
+security-header set (HSTS preload, X-Frame-Options, X-Content-Type-Options,
+Referrer-Policy, Permissions-Policy, COOP/CORP), same-origin enforcement on
+state-changing requests, and the SSRF-safe fetch path were all verified live. A
+durable, release-over-release summary lives in the
+`security-review-*` files.
 
 ### v4.0.0 hardening pass
 
@@ -97,7 +134,7 @@ the extended subsystems (WebTerm handshake, CMDB vault, LDAP, TOTP, API keys, AI
 provider, Proxmox/OPNsense/RouterOS integrations, SSRF-guarded outbound calls,
 backup/restore, host-config, and the RBAC scope model). The full reviews live in
 `docs/security-review-*.md`; each release-over-release pass is
-summarised in the latest, security-review-4.6.0.
+summarised in the latest, security-review-4.10.0.
 The codebase is also scanned with a combined **SAST + DAST** pipeline (Bandit;
 OWASP ZAP, Nikto, Nuclei, Wapiti, WhatWeb) — the most recent full run reported
 **no exploitable findings** (see *Security testing* below). Summary of the
@@ -270,7 +307,7 @@ RemotePower is reviewed and scanned on an ongoing basis:
 
 - **Manual security reviews** of the server and agent every few releases
   (see the `docs/security-review-*.md` files; latest:
-  security-review-4.6.0).
+  security-review-4.10.0).
 - **SAST** — [Bandit](https://bandit.readthedocs.io/) static analysis of the
   Python codebase.
 - **DAST** — [OWASP ZAP](https://www.zaproxy.org/) full active scan,

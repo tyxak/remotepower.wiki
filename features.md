@@ -9,7 +9,8 @@ Day-to-day fleet operations, without leaving the browser:
 | **SSH from your browser** | Click a device, get a real interactive xterm.js terminal proxied through a hardened daemon. Sessions are recorded as asciinema replayable casts. |
 | **Alert on what matters** | Disk %, memory %, swap %, CPU load — per-device and per-mount thresholds. Service down. Container stopped/restarting. Patches piling up. CVEs found. TLS expiring. Webhooks to Discord, ntfy, Slack, or anything that takes a JSON POST. |
 | **CMDB built in** | Asset metadata, server function, hypervisor URL. Encrypted credentials vault (AES-GCM, shared admin passphrase, audit-logged reveals). Multiple Markdown documents per asset. SSH-link buttons. Network topology map. Agentless devices for switches / APs / printers. |
-| **CVE scanning** | Installed packages cross-checked against [OSV.dev](https://osv.dev) on a schedule. Severity-ranked findings per device with fixed-version hints, re-prioritised by **CISA KEV** (known-exploited) and **FIRST EPSS** (exploit-probability) feeds so exploited-in-the-wild CVEs rank first. Per-CVE ignore list for accepted risk — reversible from Settings → Ignored items. Ubuntu derivatives (Zorin, Mint, Pop!_OS, elementary) map to the Ubuntu ecosystem. |
+| **Site / group / tag-scoped credentials** | Define a shared login once at a **site / group / tag** level — a customer's domain admin, a site's switch password — and it's inherited by every member device. Same encrypted vault (AES-GCM, key from the request header, never stored); admin-only; audit-logged reveals (v4.10.0) |
+| **CVE scanning** | Installed packages cross-checked against [OSV.dev](https://osv.dev) on a schedule. Severity-ranked findings per device with fixed-version hints, re-prioritised by **CISA KEV** (known-exploited) and **FIRST EPSS** (exploit-probability) feeds so exploited-in-the-wild CVEs rank first. Per-CVE ignore list for accepted risk — reversible from Settings → Ignored items. Ubuntu derivatives (Zorin, Mint, Pop!_OS, elementary) map to the Ubuntu ecosystem. **Supplemented by the distro's own security flag** (v5.0.0): the agent counts how many pending updates the vendor itself marks as *security* — apt's `-security` pocket, `dnf/yum --security`, or `arch-audit` on Arch — shown as a "N sec" badge on the Patches page and the device drawer, all sourced locally with no extra external feed. |
 | **Auth that scales** | Local users with bcrypt + TOTP 2FA. **Passkeys** (WebAuthn) for phishing-resistant passwordless sign-in. SSO via **OIDC** or **SAML 2.0** (Okta / Entra / OneLogin / Ping / ADFS), plus LDAP/AD and SCIM. Enforce MFA per role, cap sessions, expire keys. Named API keys for automation. Enrolment tokens for cloud-init / Ansible / golden-image stamping. |
 | **Find your holes** | Authorized vulnerability scanning of the hosts and websites you own (the *Pentest* page) — nuclei / nikto / nmap / OWASP ZAP / wapiti / lynis, run from a hardened scanner satellite, with domain-ownership verification and scheduling. |
 | **Time-series, the homelab way** | Every device's CPU/RAM/disk recorded; sparkline for the dashboard, full-size chart on click. Prometheus `/api/metrics` endpoint for Grafana. |
@@ -69,6 +70,7 @@ The complete list. Items marked with a version number indicate when they were ad
 | **Statistical resource anomalies** | Model-free per-host mean/stdev baselines over metric history flag sharp memory/swap/disk deviations (≥2.5σ). `GET /api/fleet/anomalies` (v3.4.2) |
 | **Agent integrity attestation** | Agents report their running binary hash each heartbeat; server flags a mismatch vs the canonical build (tamper/corruption) as a critical NA item. `GET /api/fleet/agent-integrity` (v3.4.2) |
 | **Cryptographic release signing** | Detached GPG signature over the agent release (`tools/sign-agent-release.sh`); agents with a pinned public key refuse unsigned/invalid self-updates. Opt-in, fail-closed, `gpg`-based (v3.4.2) |
+| **Agent audit (read-only) mode** | Touch `/etc/remotepower/audit-mode` and the agent becomes observe-only — it keeps collecting and reporting (read-only lynis/OpenSCAP/CVE assessments still run) but **refuses every command** (exec/scripts, reboot/shutdown, config apply, self-update). The flag is operator-owned so the server can't clear it; the server also refuses to queue actions for the host, which shows an **AUDIT** badge. Linux / Windows / macOS (v4.10.0) |
 | **Bake & sign UI** | Admin → Release Signing: server-held key generate/sign/toggle + public-key distribution + a list of agents that refused an unsigned update. Convenient (server-side) mode (v3.4.2) |
 | **Patch catalog** | Pending updates aggregated by package ("package X on N hosts") on the Patches page. `GET /api/patch-catalog` (v3.4.2) |
 | **Post-deploy verification** | After an upgrade, confirm the pending count actually dropped (ok/stalled/pending) on the Patches table (v3.4.2) |
@@ -98,6 +100,9 @@ The complete list. Items marked with a version number indicate when they were ad
 | **Setup checklist** | Settings → Install: live getting-started checklist. `GET /api/setup-status` (v3.4.2) |
 | **Expanded Fleet Query** | + version, pkg-manager, has-package, monitored/agentless/quarantined, reboot, failed units, disk/mem %, offline-days (v3.4.2) |
 | **Fleet posture reports** | One report binding patches, CVEs, health score, and compliance (**Planning → Reports**): JSON/CSV download or scheduled email. `GET /api/report/fleet`, `PUT /api/report/schedule` (v3.4.1) |
+| **Per-site (customer) reports** | The same posture report scoped to one **site** — devices, patches, SLA, CVEs and health for that customer. "Report" button per site; `GET /api/report/site/{id}` (JSON/CSV), RBAC-scoped (v4.10.0) |
+| **Backup integrity verification** | Beyond freshness: the agent runs the backup tool's **own check** (`tar -tf` / `restic check` / `borg check`), rate-gated + time-bounded; a failed check fires `backup_verify_failed`. Status in the device drawer (v4.10.0) |
+| **Health-gated rollouts** | Opt-in canary safety net: auto-halt a staged rollout (and fire `rollout_halted`) if a dispatched host's health score drops below a floor during the verify window. Pauses for you to resume/cancel — never auto-rolls-back (v4.10.0) |
 | **Access — recent logins (drawer)** | The device drawer lists who logged in and from which distinct source IPs (`auth.recent_logins`) — the data the `login_new_source` alert fires off (v3.13.0) |
 | **Scheduled jobs / timers (drawer)** | Failed-first table of every systemd timer per device — unit, what it activates, current state (v3.13.0) |
 | **Per-host storage / RAID (drawer)** | This host's own ZFS / mdadm / btrfs pools and arrays (state, capacity, scrub) in the drawer, not just on the fleet Storage page (v3.13.0) |
@@ -149,7 +154,7 @@ The complete list. Items marked with a version number indicate when they were ad
 | **Per-device thresholds** | Override fleet defaults per device, plus per-mount disk overrides (v1.12.0 UI) |
 | **Service monitoring** | Agent watches systemd units; matrix view; webhooks on transitions. Shows the canonical unit an alias resolved to (e.g. `mysql.service`→`mariadb.service`) since v3.9.0 |
 | **Log tail + alerts** | Agent submits journalctl per watched unit; rolling 6-hour buffer with regex search; pattern-match alerts |
-| **Webhooks** | Generic JSON, Discord, ntfy, Slack, Gotify. Auto-format detection. 70 event types, per-event toggles, test-event button |
+| **Webhooks** | Generic JSON, Discord, ntfy, Slack, Gotify. Auto-format detection. 80 event types, per-event toggles, test-event button |
 | **CVE scanner** | OSV.dev-backed; severity-ranked findings per device; ignore list for accepted risk |
 | **TLS / DNS expiry** | Server-side probes against a watchlist; alerts via existing webhooks |
 | **Patch alerts** | Webhook when pending updates exceed configurable threshold |
@@ -177,7 +182,7 @@ The complete list. Items marked with a version number indicate when they were ad
 | **LDAP / AD** | Optional bind-mode auth; auto-creates local user record |
 | **SCIM 2.0** | IdP-driven user create/deactivate so offboarding revokes access + live sessions |
 | **MFA enforcement** *(v4.2)* | Require MFA (TOTP **or** a passkey) for chosen roles; enrolment is forced before any other action |
-| **Roles** | Admin (full access) and Viewer (read-only) per user |
+| **Roles** | Admin (full access), Viewer (read-only dashboard), and **Auditor** (read-only + audit log / hash-chain verify / evidence pack / security posture / compliance, runs nothing, never reveals a secret) per user, plus custom scoped roles (v4.10.0) |
 | **PIN enrolment** | 6-digit, single-use, 10-minute expiry |
 | **API enrolment tokens** | One-time-use tokens for Ansible / cloud-init / golden images. Default group + tags applied at enrolment (v1.11.10) |
 | **API keys** | Named keys for scripts and CI; **default expiry window** for new keys (v4.2) |
@@ -840,11 +845,17 @@ All opt-in and disabled until you configure a provider:
 
 ### RAG over your infrastructure
 The AI assistant retrieves the most relevant facts from *your* fleet —
-device state, watched services, CVEs, containers, CMDB metadata & asset
-docs, per-device runbooks, recent commands and alerts, plus the
-RemotePower product docs — and injects them into each request as a cited
+device state, watched services, CVEs, containers, firewalls, integrations,
+backups, DNS/email posture, **security-control posture** (mutual-TLS
+coverage, encrypted backups, audit-mode), CMDB metadata & asset docs,
+per-device runbooks, recent commands and alerts, plus the RemotePower
+product docs — and injects them into each request as a cited
 `<retrieved_context>` block, so answers reference your hosts and cite
-sources by id (e.g. `[live/web01#cves]`). Retrieval is **lexical-first**
+sources by id (e.g. `[live/web01#cves]`). Live-state coverage also includes
+mount problems, failing custom checks, running process names and
+file-descriptor / conntrack saturation, so the model can answer reliability
+questions ("which host has a stalled mount / a failing check?") from real
+data instead of guessing. Retrieval is **lexical-first**
 (BM25, pure stdlib) so it works with every provider including Anthropic;
 with an embedding-capable provider you can enable **semantic search**,
 fused with lexical via Reciprocal Rank Fusion. Privacy by construction:
@@ -1040,7 +1051,14 @@ edge-triggered. Policy editor + violations table
 (`GET/POST /api/software-policy`, `GET /api/software-policy/violations`).
 
 **Storage / RAID health.** New agent probe for ZFS / mdadm / btrfs pool
-state, capacity and last-scrub. `storage_degraded` / `storage_recovered`
+state, capacity and last-scrub. **One-click maintenance** *(v5.0.0)*: each ZFS
+pool / btrfs filesystem on the Storage page has a **Maintain…** button that runs
+a scrub, trim, error-clear, balance, status/usage check, snapshot listing, or a
+named snapshot removal — the command is built server-side from a fixed template
+(only the validated pool / mountpoint / snapshot is interpolated, no shell
+metacharacters), queued through the audited, quarantine-aware command path
+(`POST /api/devices/{id}/storage-action`, admin + `command` permission), with
+output in the host's command view. `storage_degraded` / `storage_recovered`
 (auto-resolving) and `scrub_overdue` (threshold `scrub_overdue_days`, default
 35). New Storage page (`GET /api/storage`).
 
@@ -1096,7 +1114,9 @@ Optional **PostgreSQL** backend with automatic failover + read replicas, **relay
 satellites** for segmented networks, and **load-balanced multi-node**; the
 agent→satellite hop can run over **HTTPS** and agents can trust an internal CA.
 A **macOS agent** joins Linux + Windows. Surfaces much more agent data:
-**Thermal** (hottest hosts), **Power/UPS** + energy cost, **SSH-key audit**,
+**Thermal** (hottest hosts — expand any host to see every sensor, a ~24h
+temperature **trend sparkline**, and a per-host **Thresholds** button to set
+warning / critical temperatures), **Power/UPS** + energy cost, **SSH-key audit**,
 SSD/NVMe **endurance**, **predictive disk health**, **GPU monitoring**, local
 **certificate-file** inventory, **local account audit**. **CVE prioritization**
 via CISA **KEV** + **EPSS**. **Customizable dashboard**, **interface language**
@@ -1391,45 +1411,6 @@ didn't cause.
 
 ---
 
-## v4.9.0 additions — "ResolutionMatters"
-
-### DNS dashboard
-A new **Admin → DNS** page reads and writes DNS records directly through your
-provider's API — list, create, edit and delete A / AAAA / CNAME / TXT / MX / NS /
-SRV / CAA records (TTL, MX/SRV priority, Cloudflare proxied flag) without leaving
-RemotePower. Five providers: **Cloudflare, DigitalOcean, Hetzner DNS, deSEC,
-Porkbun** (plain token-REST; deSEC's RRset model and Porkbun's subdomain/body-auth
-are normalised behind one record shape). Credentials reuse the scoped API tokens
-already stored for ACME DNS-01 issuance (`config['acme_dns_credentials']`) — set a
-token once and it drives both certificates and this dashboard — or store them
-encrypted in the CMDB vault, or import them on-demand from a device's `acme.sh`.
-Admin-only, audit-logged, delete-confirmed, SSRF-guarded.
-`GET /api/dns/providers|zones|records`, `POST /api/dns/records[/update|/delete]`.
-
-### Live resolve / dig + propagation
-Below the records table, a **Resolve / dig** panel queries a name live and shows
-what the zone's **authoritative** nameservers serve next to what **public
-resolvers** (Cloudflare, Google, Quad9, OpenDNS) return — surfacing drift between
-provider state and what actually resolves. A per-record **propagation** check
-polls the public resolvers and reports **propagated X/N** after an edit. Read-only;
-queries only a fixed resolver allowlist and the zone's authoritative NS
-(private / loopback / link-local / metadata addresses filtered).
-`GET /api/dns/resolve`, `GET /api/dns/propagation`.
-
-### Resolver health monitor
-Turn a name into an ongoing check: it is re-resolved across the public resolvers
-on a rate-limited cadence, tracking **latency** and **NXDOMAIN / failure** rates.
-When a name stops resolving for two consecutive checks it raises a flap-dampened
-`resolver_unhealthy` alert; when it resolves again `resolver_recovered` clears it.
-`GET/POST /api/resolver-health/targets`, `DELETE …/<id>`, `POST …/scan`.
-
-### Alert-resolution timeline (MTTR)
-The **Alerts** page gains a **Resolution timeline (MTTR)** section: time-to-
-resolution and time-to-ack across recently-resolved alerts (mean / median over
-7 / 30 / 90 days), a per-host breakdown, and a timeline classifying how each alert
-was closed — auto (recover event), manual (operator), or muted — with who and the
-note. Pairs with the ack-webhook. `GET /api/alerts/resolution-stats`.
-
 ## v4.8.0 additions — "OnboardingMatters"
 
 ### Turnkey onboarding
@@ -1484,7 +1465,190 @@ The CVE **"Scan all devices"** action no longer hangs the browser; the audit-log
 security hardening: tighter scanner temp-workdir permissions, corrected
 containerized-agent host reads, credential-file hardening on macOS/Windows, and
 internal lock-safety fixes.
+## v4.9.0 additions — "ResolutionMatters"
+
+### DNS dashboard
+A new **Admin → DNS** page reads and writes DNS records directly through your
+provider's API — list, create, edit and delete A / AAAA / CNAME / TXT / MX / NS /
+SRV / CAA records (TTL, MX/SRV priority, Cloudflare proxied flag) without leaving
+RemotePower. Five providers: **Cloudflare, DigitalOcean, Hetzner DNS, deSEC,
+Porkbun** (plain token-REST; deSEC's RRset model and Porkbun's subdomain/body-auth
+are normalised behind one record shape). Credentials reuse the scoped API tokens
+already stored for ACME DNS-01 issuance (`config['acme_dns_credentials']`) — set a
+token once and it drives both certificates and this dashboard — or store them
+encrypted in the CMDB vault, or import them on-demand from a device's `acme.sh`.
+Admin-only, audit-logged, delete-confirmed, SSRF-guarded.
+`GET /api/dns/providers|zones|records`, `POST /api/dns/records[/update|/delete]`.
+
+### Live resolve / dig + propagation
+Below the records table, a **Resolve / dig** panel queries a name live and shows
+what the zone's **authoritative** nameservers serve next to what **public
+resolvers** (Cloudflare, Google, Quad9, OpenDNS) return — surfacing drift between
+provider state and what actually resolves. A per-record **propagation** check
+polls the public resolvers and reports **propagated X/N** after an edit. Read-only;
+queries only a fixed resolver allowlist and the zone's authoritative NS
+(private / loopback / link-local / metadata addresses filtered).
+`GET /api/dns/resolve`, `GET /api/dns/propagation`.
+
+### Resolver health monitor
+Turn a name into an ongoing check: it is re-resolved across the public resolvers
+on a rate-limited cadence, tracking **latency** and **NXDOMAIN / failure** rates.
+When a name stops resolving for two consecutive checks it raises a flap-dampened
+`resolver_unhealthy` alert; when it resolves again `resolver_recovered` clears it.
+`GET/POST /api/resolver-health/targets`, `DELETE …/<id>`, `POST …/scan`.
+
+### Alert-resolution timeline (MTTR)
+The **Alerts** page gains a **Resolution timeline (MTTR)** section: time-to-
+resolution and time-to-ack across recently-resolved alerts (mean / median over
+7 / 30 / 90 days), a per-host breakdown, and a timeline classifying how each alert
+was closed — auto (recover event), manual (operator), or muted — with who and the
+note. Pairs with the ack-webhook. `GET /api/alerts/resolution-stats`.
+
+## v4.10.0 additions — "PerimeterMatters"
+
+### Firewall + fail2ban (Security → Firewall)
+A fleet-wide page that views *and* edits host firewalls and fail2ban. The
+firewall table shows every host's posture (nftables / iptables / ufw / firewalld
+— backend, default policy, active state, rule count, drift fingerprint); opening
+a host shows its ruleset grouped by table/chain (volatile packet counters
+stripped) with **add/delete** for ufw/firewalld port rules and raw
+nftables/iptables rules. A second table lists fail2ban jails and banned IPs with
+**ban / unban** and **start / stop jail**. Every edit rides the existing audited,
+`command`-permission-gated, quarantine-aware command queue, and rule specs are
+strictly validated server-side (no shell metacharacters). Read-only visibility
+needs no special permission. The agent reports capped per-backend rule lists and
+fail2ban status; the containerized agent reports fail2ban as not-available.
+
+### AI Insights hub (20 features)
+The AI Assistant page gains a grid of 20 one-click AI reports and advisors —
+**Proactive** (daily briefing, log-anomaly digest, alert-noise tuning,
+predictive-maintenance), **Incident** (RCA, group-related-alerts, change-risk
+review), **Natural-language → config** (fleet query → filter, monitor/check from
+text, reverse-IaC), **Planning** (CVE plan, compliance plan, capacity forecast,
+DR-readiness) and **Advisors** (firewall auditor, DNS hygiene, email
+deliverability, homelab assistant, supply-chain/SBOM, host one-pager). Each is a
+tunable system prompt with RAG + fleet context attached, rate-limited, audited
+and redaction-aware.
+
+### Three new RAG sources
+The fleet-knowledge index that powers "Ask my fleet" now also covers per-host
+**firewall/fail2ban** posture, **homelab integration** health and **backup**
+freshness (each with a fleet rollup; rule *counts* only, no secrets). Toggle
+under Settings → AI → RAG.
+
 
 ---
 
 ← [Back to docs index](Home) · [Back to main README](https://github.com/tyxak/remotepower/blob/main/README.md)
+
+## What's new in v5.0.0 — "CTRLMatters"
+
+A control-plane hardening and scale release: stronger agent trust, encrypted
+disaster-recovery backups, a two-person rule for revealing secrets, and a set of
+reliability and fleet-management features for running RemotePower at scale. No
+breaking changes, no schema changes.
+
+### Mutual-TLS agent authentication
+Agents can now present a CA-verified **client certificate** on every connection,
+pinned per device, so the server only accepts heartbeats from a known agent and
+not just anyone holding an enrolment token. Optional and additive — turn it on
+per device, or enforce it fleet-wide once every agent has a certificate.
+
+### Encrypted disaster-recovery backups
+RemotePower can encrypt its data backups **at rest with AES-256-GCM**, with the
+key derived (PBKDF2-SHA256) from a passphrase supplied in the environment — the
+passphrase never lands on disk. Restore is symmetric: provide the same
+passphrase and the bundle decrypts.
+
+### Break-glass credential reveals (two-person rule)
+Revealing a stored credential can require **two people**: one operator requests,
+a second admin approves, and the whole exchange is written to the immutable
+audit log and raises a `vault_break_glass` alert. For the most sensitive secrets,
+no single account can read them alone.
+
+### Per-API-key rate limits
+Each named API key now carries its own request budget, so an automation key that
+runs away — or is leaked — can't exhaust the server. Limits are configurable per
+key and enforced independently of the per-IP login throttle.
+
+### Reliability & operations
+- **Disk-space watchdog** — the server monitors its own free space and fires
+  `server_disk_low` / `server_disk_ok` before a full disk corrupts state.
+- **Webhook dead-letter queue** — deliveries that exhaust their retries land in a
+  dead-letter queue you can inspect and **replay** once the destination is back.
+- **Maintenance mode** — a runtime switch that drains and **pauses command
+  dispatch** during an upgrade, without taking the dashboard offline.
+- **OSV circuit breaker** — the CVE scanner backs off automatically when the OSV
+  feed is unhealthy instead of hammering it.
+
+### Fleet management at scale
+- **Bulk delete & re-tag** — select many devices and remove or tag them in one
+  action.
+- **Per-command execution timeouts** — override the default command timeout on a
+  single run for jobs that legitimately take longer.
+- **Version-compatibility checks** — the server flags agents whose version is
+  too far out of step before they cause surprises.
+- **Rollout rollback** — one-click rollback for a staged script rollout that went
+  wrong.
+
+### NOC Status Board & design refresh
+A new **Status Board** rolls the fleet up into **group / site / tag tiles** with a
+**problem-host strip** for an at-a-glance NOC wallboard view, alongside an
+industrial visual refresh across the dashboard.
+
+### CMDB: network interfaces + NAT mapping
+Each asset can record **multiple network interfaces**, each with its own optional
+**NAT / public IP** — a host with several NICs and several 1:1-NAT mappings is
+fully expressible. One interface is flagged **primary** (★). The editor is a
+simple add/remove row list with a live preview tree, and in the CMDB table every
+NAT address shows nested under the asset as a child (`iface → NAT`). The legacy
+single primary-interface/NAT fields stay in sync with the primary row for
+backward compatibility.
+
+### Decommissioned assets
+Mark a retired server **Decommissioned** from its CMDB record. It greys out across
+the device list (card and minimal views) and the CMDB table with a *DECOMMED*
+badge, and is **fully silenced** — no monitoring, alerts, health scoring or SLA.
+Clearing the flag restores monitoring. (Decommissioning forces monitoring off, so
+nothing pages you about a box you've retired.)
+
+### Network Metrics page
+A new **Network metrics** page shows per-device throughput (RX/TX) from the
+agents' interface samples, with a **fleet-wide / by-group / by-tag / by-site**
+scope selector (a site represents a customer). It surfaces fleet totals, a
+top-talkers table (sortable, with the busiest interface per host), and per-scope
+roll-ups. Unmonitored and decommissioned hosts are shown but flagged.
+
+### Accessibility
+Every table column header now carries `scope="col"` so screen readers announce
+the right column; icon-only buttons expose an `aria-label`, and purely decorative
+icons are hidden from assistive tech.
+
+### Encrypt backups from the web UI
+Already have plaintext backup archives? Migrate them to **AES-256-GCM at rest**
+from **Server status → Backup → "Encrypt existing backups"** — you supply a
+passphrase that's used for that request only and never stored. (For ongoing
+scheduled backups, set `RP_BACKUP_PASSPHRASE` so new snapshots are encrypted at
+write time.)
+
+### Network map — scope to a slice
+The topology map now has a **site / group / tag scope picker** so a big fleet
+stays legible: pick a site (a site can represent a customer) and the map renders
+just those nodes instead of all of them at once.
+
+### Ticket-system integrations (Jira / ServiceNow / Zendesk)
+A webhook destination can use a ready-made **Jira**, **ServiceNow** or **Zendesk**
+format. Combined with "Also fire on alert ACK", acknowledging an alert opens a
+ticket in your ITSM tool over its REST API (HTTP Basic auth over HTTPS), and the
+new ticket's **link is shown right on the alert**.
+
+### Install update
+**Settings → Install** checks the running version against the latest published
+release and shows the upgrade commands for your install method. For hands-off
+upgrades you can point it at a server-side **update script** (absolute path) and
+trigger a **guided self-update** from the button — your script pulls the new
+version and restarts the service the way your install expects.
+
+### Login banner
+An optional **login banner / security notice** (e.g. "Authorized use only") shown
+above the sign-in form, set in Settings.
