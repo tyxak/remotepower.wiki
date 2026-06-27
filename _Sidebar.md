@@ -25,11 +25,15 @@
 - [Forecasting](forecast)
 - [Needs attention](attention)
 - [Network map](network-map)
+- [Network metrics](network-metrics)
 - [Containers](containers)
 - [Drift](drift)
 
 **Security**
 - [Security model](security)
+- [Firewall & fail2ban](firewall)
+- [WG Access (VPN)](wg-access)
+- [DMARC / email posture](dmarc)
 - [Security scans](security-scans)
 - [TLS monitor](tls-monitor)
 - [ACME / certificates](acme)
@@ -45,6 +49,10 @@
 - [Terraform / IaC](terraform-api)
 - [AI assistant](ai)
 - [RAG](rag)
+
+**Helpdesk**
+- [Ticket system](ticket-system)
+- [Contacts](contacts)
 
 **Reference**
 - [Architecture](architecture)
