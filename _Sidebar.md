@@ -38,6 +38,7 @@
 - [TLS monitor](tls-monitor)
 - [ACME / certificates](acme)
 - [Mitigation](mitigation)
+- [Compliance & controls](compliance)
 
 **Integrations & automation**
 - [Homelab integrations](integrations)
@@ -53,6 +54,7 @@
 **Helpdesk**
 - [Ticket system](ticket-system)
 - [Contacts](contacts)
+- [Time-tracking & billing](time-billing)
 
 **Reference**
 - [Architecture](architecture)
@@ -62,13 +64,14 @@
 - [Swagger / OpenAPI](swagger)
 - [Fleet management](fleet-management)
 - [Scaling](scaling)
+- [Persistent app server (WSGI)](wsgi)
 - [Satellites](satellites)
 - [Keyboard shortcuts](keyboard-shortcuts)
 
 **Release notes**
+- [v5.5.0](v5.5.0)
+- [v5.4.0](v5.4.0)
 - [v5.3.0](v5.3.0)
 - [v5.2.0](v5.2.0)
 - [v5.1.1](v5.1.1)
-- [v5.1.0](v5.1.0)
-- [v5.0.1](v5.0.1)
 - [Update history](update-history)

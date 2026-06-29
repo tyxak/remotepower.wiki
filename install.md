@@ -164,6 +164,22 @@ nginx -t && systemctl reload nginx
 
 Roll back at any time by reverting the nginx block to `fastcgi_pass` — the worker and fcgiwrap can coexist.
 
+#### Persistent WSGI app server + out-of-band scheduler (optional, v5.5.0)
+
+For the largest fleets there is a fully-persistent tier — the same `api.py` under **gunicorn** with thread-local request isolation (no fork) — paired with a dedicated, leader-elected maintenance scheduler that runs the cadence off the request path (measured ~25× lower request latency on a networked Postgres backend). Both are opt-in and default-off; CGI stays the supported default.
+
+**On an existing install, switch back and forth with one command** (from the checkout):
+
+```bash
+sudo make app-server-wsgi     # → gunicorn WSGI tier + out-of-band scheduler
+sudo make app-server-cgi      # → back to CGI/fcgiwrap (and stop the scheduler)
+make app-server-status        # which tier is active + unit/scheduler state
+```
+
+`app-server-wsgi` installs gunicorn, enables `remotepower-wsgi.service`, repoints the nginx `/api/` blocks to the gunicorn proxy (validated with `nginx -t`, auto-reverted on failure; the original config is saved to `<file>.cgi.bak` so the switch back is lossless), and enables the scheduler (`NO_SCHEDULER=1` to skip). `app-server-cgi` restores that backup and disables the scheduler (`KEEP_SCHEDULER=1` to keep it).
+
+It works with **fcgiwrap CGI _and_ the SCGI worker**, and with a **custom vhost**: it finds the shared snippet, or auto-detects the nginx file holding your `/api` backend, or you point it at one with `RP_NGINX_CONF=/etc/nginx/sites-available/<your-vhost>`. The rewrite is **surgical** — it swaps only the `fastcgi_pass`/`scgi_pass` (+ their `*_param`/`*_params`/`*_read_timeout`) lines for `proxy_pass`, preserving every other directive in the block (`include …/fw_private_rp`, `modsecurity off`, `limit_except`, `auth_request`, …) and leaving non-backend locations (e.g. a webterm websocket proxy) untouched. The underlying units also carry manual install/rollback steps in their headers — see **[scaling](scaling)** and **[wsgi](wsgi)**.
+
 ### Public demo / sandbox
 
 If you want to host a read-only demo at e.g. `demoremote.example.com` alongside your production install:
