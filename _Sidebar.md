@@ -22,8 +22,11 @@
 - [Self-monitoring](self-monitoring)
 - [Health score](health-score)
 - [SLA targets](sla)
+- [Active monitors](monitors)
+- [Alert tuning & mute](alert-tuning)
 - [Forecasting](forecast)
 - [Needs attention](attention)
+- [Storage & hardware](storage)
 - [Network map](network-map)
 - [Network metrics](network-metrics)
 - [Containers](containers)
@@ -31,8 +34,11 @@
 
 **Security**
 - [Security model](security)
+- [CVE scanning](cve)
 - [Firewall & fail2ban](firewall)
 - [WG Access (VPN)](wg-access)
+- [Remote access](remote-access)
+- [DNS](dns)
 - [DMARC / email posture](dmarc)
 - [Security scans](security-scans)
 - [TLS monitor](tls-monitor)
@@ -42,9 +48,13 @@
 
 **Integrations & automation**
 - [Homelab integrations](integrations)
+- [Virtualization](virtualization)
 - [OPNsense](opnsense)
 - [Scripts](scripts)
 - [Custom scripts](custom-scripts)
+- [Automation rules](automations)
+- [Provisioning / blueprints](provisioning)
+- [Backups & DR](backups)
 - [MCP server](mcp)
 - [Webhooks](webhooks)
 - [Terraform / IaC](terraform-api)
@@ -54,6 +64,7 @@
 **Helpdesk**
 - [Ticket system](ticket-system)
 - [Contacts](contacts)
+- [Knowledge base](knowledge-base)
 - [Time-tracking & billing](time-billing)
 
 **Reference**
@@ -69,9 +80,9 @@
 - [Keyboard shortcuts](keyboard-shortcuts)
 
 **Release notes**
+- [v5.6.0](v5.6.0)
 - [v5.5.0](v5.5.0)
 - [v5.4.0](v5.4.0)
 - [v5.3.0](v5.3.0)
 - [v5.2.0](v5.2.0)
-- [v5.1.1](v5.1.1)
 - [Update history](update-history)

@@ -70,7 +70,7 @@ Version tags (e.g. *v3.4.1*) mark when a feature landed. Complete history is in 
 | Feature | Notes |
 |---|---|
 | Per-host Checks | Every monitored signal as OK/WARN/CRIT/UNKNOWN — reachability, CPU/mem/swap, per-mount disk + inode, fd/conntrack, failed units, timers, drift, exposed ports, updates, CVEs, SMART/UPS/temperature, clock, gateway, OOM, mail-queue, RO filesystems, disk-fill ETA, storage/RAID. Sortable, filterable, per-check muteable |
-| Custom checks | Server-evaluated process/port-open/port-closed; host-evaluated file present/absent, job freshness, log error rate; editable *(v5.0.1)* |
+| Check catalog | Server-evaluated process/port-open/port-closed; host-evaluated **systemd unit active** *(v5.6.0)*, file present/absent, job freshness, log error rate; **~70 ready-made templates** that pre-fill the form (incl. a RemotePower self-infra set — API/WSGI/scheduler/satellite units); host target is a device-search typeahead; a unit check can also be added to the device's Services watch-list; editable *(catalog v5.6.0)* |
 | Custom monitoring scripts | Admin bash health checks, assigned per device, run every ~5 min; binary exit; fleet results page; `custom_script_fail`/`custom_script_recover`; AI generation in create modal; full guide [custom-scripts](custom-scripts) *(v2.5.0)* |
 | Monitoring profiles | Named bundles of custom scripts applied to omnisearch-selected assets in one action; `/api/monitoring-profiles` + `/apply` |
 
@@ -102,12 +102,13 @@ Version tags (e.g. *v3.4.1*) mark when a feature landed. Complete history is in 
 | Host-grouped alert inbox | Open alerts stacked per host (worst first), Ack-all/Resolve-all, symptoms folded under `device_offline` root cause *(v4.1.0)* |
 | Alert correlation | Tags `_root_cause` / `_symptom_of` for the grouped inbox |
 | Duplicate-alert coalescing | Repeat firings fold into the open alert (count bump) *(v5.0.1)* |
+| Recovery auto-resolve | A recover event closes the matching open alert when the condition clears — service/metric/mount/integration/resolver/IP/SNMP/disk, plus **container** (`container_recovered`) and **backup** (`backup_recovered`), matched per-identity *(container/backup v5.6.0)* |
 | Alert-resolution timeline (MTTR) | Time-to-resolve / ack mean+median 7/30/90d, per-host, close-classification *(v4.9.0)* |
 | Quiet hours | Hold non-critical delivery during a daily window; critical always pages *(v3.4.1)* |
 | Maintenance windows | Suppress alerts and/or gate command execution; per-device/group/fleet; one-shot or recurring cron+duration; audit trail *(v3.4.2)* |
 | After-hours detection | Flag selected events firing outside business hours *(v3.4.2)* |
 | On-call & escalation | Escalation tiers re-notify unacked alerts; on-call rotation names the contact *(v3.4.2)*; **per-tier target** routes a tier to one webhook destination *(v5.5.0)* |
-| Automation rules engine | Event (at severity) on matching devices → run saved script and/or notify; per-rule cooldown, admin-only, audited *(v3.4.2)* |
+| Automation rules engine | Event (at severity) on matching devices → run saved script, notify, **open a ticket**, **add a tag** or **mute the alert** *(actions extended v5.6.0)*; per-rule cooldown, admin-only, audited *(v3.4.2)* |
 | Device dependency map | Declare device→upstream deps; downstream alerts held while upstream offline *(v3.4.2)* |
 | Patch alerts | Webhook when pending updates exceed a threshold |
 | Admin-only alert mutation | Optionally require admin role to ack / unack / resolve (`viewers_can_ack_alerts`) *(v3.3.0)* |
@@ -119,6 +120,7 @@ Version tags (e.g. *v3.4.1*) mark when a feature landed. Complete history is in 
 | Branded email | Alert / digest / test emails send a branded HTML alternative (white-label name + accent) + plain-text fallback *(v5.5.0)* |
 | Digest endpoint | `/api/digest` for cron-driven email summaries |
 | Flap cap | Server-wide cap stops a flapping monitor flooding channels |
+| Alert mute & tuning | Per-(host, event) **mute** silences one exact alert from one asset (inbox + webhook + needs-attention) while history keeps recording; the Alerts/dashboard Ack button is an **X mute**; Monitoring → Tuning ranks the noisiest alerts/sources from the timeline. `GET/POST /api/alert-mutes`, `GET /api/alert-tuning` *(v5.6.0)* |
 
 ## Notification destinations
 
@@ -151,7 +153,8 @@ Version tags (e.g. *v3.4.1*) mark when a feature landed. Complete history is in 
 | Quarantine | Per-device admin switch disabling every action, enforced at dispatch, audited *(v3.4.0)* |
 | Audit (read-only) mode | `/etc/remotepower/audit-mode` makes the agent refuse every command (exec/scripts/reboot/config/self-update); operator-owned; AUDIT badge *(v4.10.0)* |
 | Uninstall agent | Queues uninstall; agent removes unit/creds/state/binary *(v3.3.0)* |
-| Ansible playbook runner | Run playbooks against group/tag/site/fleet, server as control node *(v3.7.0)* |
+| Ansible playbook runner | Run playbooks against group/tag/site/fleet, server as control node; lives under the Provisioning page *(v3.7.0)* |
+| Provisioning blueprints | Folder-tree catalog of Terraform / cloud-init / Ansible / iPXE templates; fill variables → render (copy/download), or run Terraform **plan/apply/destroy** server-side (opt-in `iac_execute_enabled`, secrets via env, per-blueprint state + run lock). `GET/POST /api/provisioning/blueprints`, `…/{id}/render`, `…/{id}/run` *(v5.6.0)* |
 | App catalog | One-click deploy curated self-contained apps via Docker Compose; admin custom catalog entries *(v5.1.0)* |
 | Cron & timer management | View/manage crontabs + systemd timers; audited, no-shell install *(v5.1.0)* |
 | On-demand diagnostics | Network speed test + LAN discovery (ARP/nmap), flags unmanaged hosts *(v3.4.0)* |
@@ -236,6 +239,7 @@ Version tags (e.g. *v3.4.1*) mark when a feature landed. Complete history is in 
 | Proxmox snapshots | Create/list/roll-back/delete per guest; type-to-confirm rollback *(v2.4.0)* |
 | Proxmox create / delete | LXC create wizard + delete *(v3.5.0)*; QEMU VM create wizard *(v3.7.0)* |
 | Proxmox backup recency | Per-guest vzdump staleness check *(v3.6.0)* |
+| VMware / OpenShift lifecycle | vSphere/vCenter, Cloud Director and OpenShift Virtualization (KubeVirt) get Proxmox-level control on the Virtualization page — list guests, power on/off/reboot/suspend, and create/revert/delete snapshots; configured under Settings → Virtualization, driven through the SSRF-guarded integrations client. `GET /api/virt/{id}/vms`, `POST /api/virt/{id}/power`, `GET|POST /api/virt/{id}/snapshot(s)` *(v5.6.0)* |
 | Helm release status | Surfaces release status where Helm + kubeconfig present (visibility only) *(v3.4.0)* |
 
 ## Networking, DNS & email posture
@@ -290,6 +294,7 @@ Version tags (e.g. *v3.4.1*) mark when a feature landed. Complete history is in 
 | Credential rotation reminders | Vault entries flagged for rotation *(v3.7.0)* |
 | Agentless devices | Switches/APs/printers/IPMI/cameras — same CMDB/vault/SSH-link *(v1.11.0)* |
 | In-app docs | Curated documentation page with substring search *(v2.0)* |
+| Knowledge base | Operator-authored markdown articles (SOPs / how-tos / runbooks) in a category folder tree; searchable; opt-in `kb_enabled`; fed to the AI as a RAG source. `GET/POST /api/kb`, `…/{id}` *(v5.6.0)* |
 
 ## Authentication & access
 
@@ -370,6 +375,7 @@ Version tags (e.g. *v3.4.1*) mark when a feature landed. Complete history is in 
 | Rates & fees | Named rate card + global default rate / currency / VAT / invoice prefix; per-customer rate / VAT / billing address / recurring license-operation-service fees. `GET/POST /api/billing/config` |
 | Finance role | Read-only role that views/exports billing without admin; issuing/voiding + rate edits stay admin-only; everyone logs their own hours |
 | Export | CSV (`?format=csv`) on ledger / worksheet / invoice, JSON API on every list, browser-print PDF for invoices |
+| Timesheet watchers | Let specific non-finance users view another user's timesheet (read-only, hours only, never rates) by user or whole team; "Watch for" omnisearch on the Timesheet page. `GET/POST /api/timesheet/watchers`, `GET /api/timesheet/watchable` *(v5.6.0)* |
 
 ## AI assistant & RAG *(v2.1.3)*
 
@@ -379,12 +385,13 @@ Version tags (e.g. *v3.4.1*) mark when a feature landed. Complete history is in 
 | Context-aware actions | Investigate device, explain output, find the problem (journal), diagnose service, triage CVE/TLS, prioritise patches, explain/generate/audit scripts, explain events |
 | AI Investigate / mitigate | Diagnose + suggested-fix on ~21 Needs-Attention kinds; requires `exec` *(v3.4.2 / v3.8.0)* |
 | On-demand AI insights | Fleet anomaly scan, cron builder, runbook + CMDB doc drafts (RAG-aware) *(v3.4.0)* |
-| AI Insights hub | One-click reports/advisors — proactive briefing, RCA, NL→config, planning, advisors (firewall/DNS/email/SBOM/host one-pager) *(v4.10.0)*; TLS/CVE/top-alert *(v5.0.1)* |
+| AI Insights hub | One-click reports/advisors — proactive briefing, RCA, NL→config, planning, advisors (firewall/DNS/email/SBOM/host one-pager) *(v4.10.0)*; TLS/CVE/top-alert *(v5.0.1)*; remote-access *(v5.2.0)*; helpdesk triage *(v5.3.0)*; **automation-rule suggestions**, plus **virtualization-hygiene, IaC/provisioning review, drift triage, access &amp; credential review, network-dependency review and billing review** advisors *(v5.6.0)* |
+| Inline AI buttons | Context "AI review" buttons on the Virtualization, Provisioning, Drift, Network-map, CVE, Backups, Users and Billing pages that launch the matching advisor in place *(v5.6.0)* |
 | Secret redaction | Regex pre-flight strips tokens/keys/hex; privacy toggles for hostnames/IPs/journal |
 | Rate limiting | Per-user daily cap + per-response token cap |
 | Free-form chat | Multi-turn chat page with model picker + local history |
 | Local-model support | Ollama/LocalAI — no egress, no API key; shows loaded models + VRAM |
-| RAG over your fleet | Cited `<retrieved_context>` from device state, services, CVEs, containers, firewall/fail2ban, integrations, backups, DNS/email, security posture, CMDB, runbooks, commands, alerts, product docs; BM25 lexical + optional semantic (RRF); vault never indexed *(v3.4.0)* |
+| RAG over your fleet | Cited `<retrieved_context>` from device state, services, CVEs, containers, firewall/fail2ban, integrations, backups, DNS/email, security posture, CMDB, runbooks, commands, alerts, tickets, knowledge base, **provisioning blueprints, rollouts and network topology** *(v5.6.0)*, product docs; BM25 lexical + optional semantic (RRF); vault never indexed *(v3.4.0)* |
 
 ## MCP server *(v2.2.1)*
 
@@ -398,7 +405,7 @@ Version tags (e.g. *v3.4.1*) mark when a feature landed. Complete history is in 
 | Feature | Notes |
 |---|---|
 | Integration subsystem | Read-only server-side polling, folded into Alerts + dashboard; `integration_down` (auto-resolved); SSRF-guarded; admin-only URLs; **Show Homelab software** kill switch |
-| 26 connectors (+ Custom HTTP) | Pi-hole v6, AdGuard Home, TrueNAS, Unraid, Kubernetes/k3s, vCenter/ESXi, Proxmox Backup Server, UniFi, Traefik, Nginx Proxy Manager, Caddy, Netdata, Grafana, Uptime Kuma, Jellyfin, Plex, Home Assistant, Nextcloud, qBittorrent, Transmission, Deluge, SABnzbd, NZBGet, Servarr (Sonarr/Radarr/Prowlarr/Lidarr), Bazarr, Overseerr/Jellyseerr |
+| 28 connectors (+ Custom HTTP) | Pi-hole v6, AdGuard Home, TrueNAS, Unraid, Kubernetes/k3s, **VMware vSphere/ESXi/vCenter**, **Red Hat OpenShift** *(v5.6.0)*, **VMware Cloud Director** *(v5.6.0)*, Proxmox Backup Server, UniFi, Traefik, Nginx Proxy Manager, Caddy, Netdata, Grafana, Uptime Kuma, Jellyfin, Plex, Home Assistant, Nextcloud, qBittorrent, Transmission, Deluge, SABnzbd, NZBGet, Servarr (Sonarr/Radarr/Prowlarr/Lidarr), Bazarr, Overseerr/Jellyseerr |
 | Custom HTTP probe plugin | Declarative — turn an endpoint's status/body/JSON field into a health signal; SSRF-guarded *(v5.1.0)* |
 
 ## Agents

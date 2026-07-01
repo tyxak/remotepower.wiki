@@ -4,8 +4,8 @@
 Linux, Windows, and macOS — with agent and agentless devices, a homelab
 integrations layer, and an AI assistant. Single Python backend, no build step.
 
-> Current release: **v5.5.0 "ScaleMatters"** — see the
-> [v5.5.0 release notes](v5.5.0). Full history in
+> Current release: **v5.6.0 "HeapMatters"** — see the
+> [v5.6.0 release notes](v5.6.0). Full history in
 > [CHANGELOG.md](https://github.com/tyxak/remotepower/blob/main/CHANGELOG.md).
 
 This wiki is generated from the project's `docs/` tree. The repository
@@ -59,5 +59,5 @@ fastest start; the pages below go deep.
 
 ## Release notes
 
-- **[v5.5.0](v5.5.0)** · **[v5.4.0](v5.4.0)** · **[v5.3.0](v5.3.0)** · **[v5.2.0](v5.2.0)** · **[v5.1.1](v5.1.1)**
+- **[v5.6.0](v5.6.0)** · **[v5.5.0](v5.5.0)** · **[v5.4.0](v5.4.0)** · **[v5.3.0](v5.3.0)** · **[v5.2.0](v5.2.0)**
 - **[Update history](update-history)** · [Full CHANGELOG](https://github.com/tyxak/remotepower/blob/main/CHANGELOG.md)
