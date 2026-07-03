@@ -80,9 +80,9 @@
 - [Keyboard shortcuts](keyboard-shortcuts)
 
 **Release notes**
+- [v5.7.0](v5.7.0)
 - [v5.6.0](v5.6.0)
 - [v5.5.0](v5.5.0)
 - [v5.4.0](v5.4.0)
 - [v5.3.0](v5.3.0)
-- [v5.2.0](v5.2.0)
 - [Update history](update-history)
