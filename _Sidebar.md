@@ -31,6 +31,18 @@
 - [Network metrics](network-metrics)
 - [Containers](containers)
 - [Drift](drift)
+- [Dashboard](dashboard)
+- [Status board](status-board)
+- [Checks](checks)
+- [Services](services)
+- [Logs](log-watch)
+- [Timeline](timeline)
+- [Trends](trends)
+- [Alerts](alerts)
+- [GPUs](gpus)
+- [Power & UPS](power)
+- [Thermal](thermal)
+- [Predictive health](disk-health)
 
 **Security**
 - [Security model](security)
@@ -45,6 +57,9 @@
 - [ACME / certificates](acme)
 - [Mitigation](mitigation)
 - [Compliance & controls](compliance)
+- [Exposure](exposure)
+- [Risk](risk)
+- [Software policy](software-policy)
 
 **Integrations & automation**
 - [Homelab integrations](integrations)
@@ -60,6 +75,21 @@
 - [Terraform / IaC](terraform-api)
 - [AI assistant](ai)
 - [RAG](rag)
+- [Command library](command-library)
+- [Writing a connector](writing-a-connector)
+
+**Patching & deploy**
+- [Patches](patches)
+- [Auto-patch](auto-patch)
+- [App catalog](app-catalog)
+- [Rollouts](rollouts)
+
+**Scheduling**
+- [Scheduled commands](schedule)
+- [Cron & timers](cron)
+- [Calendar](calendar)
+- [Tasks](tasks)
+- [Maintenance windows](maintenance)
 
 **Helpdesk**
 - [Ticket system](ticket-system)
@@ -78,11 +108,16 @@
 - [Persistent app server (WSGI)](wsgi)
 - [Satellites](satellites)
 - [Keyboard shortcuts](keyboard-shortcuts)
+- [Fleet query](fleet-query)
+- [Sites & teams](sites)
+- [Reports](reports)
+- [Links](links)
+- [Cookbook / recipes](cookbook)
 
 **Release notes**
+- [v6.0.0](v6.0.0)
 - [v5.7.0](v5.7.0)
 - [v5.6.0](v5.6.0)
 - [v5.5.0](v5.5.0)
 - [v5.4.0](v5.4.0)
-- [v5.3.0](v5.3.0)
 - [Update history](update-history)

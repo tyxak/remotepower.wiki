@@ -23,6 +23,8 @@ The legacy single `webhook_url` field is still honoured — operators with one D
 | `jira` | explicit | Opens a Jira issue via `POST /rest/api/2/issue` — HTTP Basic auth (account email + API token), with a project key and issue type. Fires on alert ACK (v5.0.0) |
 | `servicenow` | explicit | Opens a ServiceNow incident via `POST /api/now/table/incident` — HTTP Basic auth. Fires on alert ACK (v5.0.0) |
 | `zendesk` | explicit | Opens a Zendesk ticket via `POST /api/v2/tickets.json` — email/token Basic auth. Fires on alert ACK (v5.0.0) |
+| `telegram` | `api.telegram.org` | Telegram Bot API — `POST /bot<token>/sendMessage` (bot token + chat id on the destination) |
+| `matrix` | explicit (`/_matrix/…`) | Matrix Client-Server API — posts the alert into a room (homeserver + access token + room id) |
 | `generic` | Anything else | JSON `{event, ts, title, message, priority, ...payload}` + `X-Title`/`X-Priority`/`X-Tags` headers |
 
 Format auto-detect runs only on the legacy `webhook_url`. Entries in the new array carry an explicit `format` field — change it in the UI dropdown.
@@ -103,6 +105,46 @@ When set, only those events fire to this destination. Empty list = all events (s
 
 The two filters compose with AND: an event must pass both the priority floor and the allowlist (if present) to fire.
 
+**Digest window** — set **Digest window (min)** on a destination to batch its
+non-critical notifications into a single summary message every N minutes
+(0 = send immediately, the default). Held events are flushed as one delivery
+titled "N notifications" listing each event. Critical / urgent events
+(priority ≥ 4) always bypass the digest and page immediately, so a digest never
+delays a real emergency. Useful for a chatty Discord/Slack channel where you
+want a periodic roll-up instead of a stream.
+
+## Verifying deliveries (HMAC signature)
+
+A **generic**-format destination can carry an optional **HMAC signing secret**
+(Settings → Notifications → the destination's *HMAC signing secret* field —
+write-only; leave blank on later edits to keep it). When set, every delivery is
+signed over the exact bytes sent:
+
+```
+X-RemotePower-Signature: sha256=<hex HMAC-SHA256 of the raw body>
+X-RemotePower-Timestamp: <unix seconds>
+```
+
+Verify on the receiver (constant-time compare, and bound the timestamp to
+reject replays):
+
+```python
+import hashlib, hmac, time
+
+def verify(raw_body: bytes, headers, secret: str, max_age=300) -> bool:
+    sig = headers.get('X-RemotePower-Signature', '')
+    ts = int(headers.get('X-RemotePower-Timestamp', 0))
+    if abs(time.time() - ts) > max_age:
+        return False
+    want = 'sha256=' + hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(want, sig)
+```
+
+Hosted-service formats (Discord/Slack/Telegram/Matrix/…) are never signed —
+you don't control those receivers, so the header would be meaningless. Each
+destination has its own secret; rotating one is just pasting a new value (and
+updating the receiver).
+
 ## Backward compatibility
 
 The legacy `webhook_url` field still works. On every fire, the dispatcher builds a destination list from both sources:
@@ -143,6 +185,25 @@ to a destination, which is handy after a receiver outage.
 ## Audit + logging
 
 Every successful POST is logged to `webhook_log.json` with the format suffix: `OK (200) [pushover]`, `HTTP 400 [discord]: Bad Request`, etc. Visible in Settings → Notifications → Recent deliveries, and aggregated for the success-rate stat on the Server status page.
+
+## One-click ack from alert emails
+
+Turn on **Settings → Notifications → Add one-click Acknowledge / Resolve links
+to alert emails** (`alert_email_ack_links`, default off) and every alert email
+gains two links:
+
+```
+Acknowledge: https://<server>/api/alerts/act?a=<id>&op=ack&s=<hmac>
+Resolve:     https://<server>/api/alerts/act?a=<id>&op=resolve&s=<hmac>
+```
+
+The `s` parameter is an HMAC (per-install key) binding the alert id and the
+operation — it is the capability, so clicking acks or resolves the alert with
+**no login**, from any device or network (the endpoint is exempt from the IP
+allowlist). The action is idempotent (clicking a link for an
+already-resolved alert just reports its state) and audit-logged as actor
+`email-link`. The link uses the server hostname from the request that sent the
+mail, so leave the toggle off if your server isn't reachable at that address.
 
 ## Agent lifecycle events
 

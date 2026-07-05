@@ -25,7 +25,9 @@ The target gets an opaque `tls_<hex>` ID. Until the first probe
 runs, the row's status is "unknown" and most fields are blank.
 
 Click **Scan now** to run a synchronous probe immediately, or wait
-for the next cron run (default: every 6 hours).
+for the next scheduled probe — the server re-probes each target
+automatically about every 6 hours (bounded to 10 targets / 15 s per
+sweep pass, so large watchlists drain over a few passes).
 
 ---
 
@@ -122,9 +124,48 @@ N outbound connections from the server. Audit-logged as
 
 ---
 
-## Cron / systemd
+## Scheduling
 
-Suggested cron entry every 6 hours:
+The server schedules probes itself: `run_tls_scan_if_due()` rides the
+same maintenance cadence as every other monitor (it runs opportunistically
+on request traffic, or from the out-of-band scheduler when that is
+enabled). Each target is re-probed once its last result is older than
+6 hours; threshold-crossing targets fire the `tls_expiry` webhook/alert
+edge-triggered, honouring the per-target warn/critical days.
+
+No cron entry is required.
+
+## CT watch (certificate-transparency monitoring)
+
+The TLS page also carries a **CT watch** card: a list of domains polled
+against [crt.sh](https://crt.sh)'s Certificate-Transparency index (~6h
+cadence, same opportunistic scheduling as the expiry probes). It answers a
+different question than expiry monitoring: **"was a certificate issued for my
+domain that I didn't request?"** — the signal for compromised DNS, a leaked
+ACME account, rogue CA issuance, or shadow-IT wildcards.
+
+- One domain per line; empty list = feature off. Saved in config
+  (`ct_watch_domains`), no separate store to manage.
+- The **first successful check per domain baselines silently** (every
+  historical cert is marked seen, no alerts). After that, any unseen
+  certificate raises a `ct_new_certificate` alert (medium) carrying the
+  domain, issuer, CN and serial.
+- crt.sh is slow and occasionally down: a domain that fails 3 checks in a row
+  backs off for 24 h, and each sweep polls at most 3 domains inside a strict
+  wall-clock budget so the cadence can't stall request traffic.
+- Alert storms are capped — a bulk reissue produces at most 20 events per
+  sweep; the rest are still recorded as seen.
+
+Expected noise: normal Let's Encrypt renewals appear as new issuance. If a
+domain renews often, that's a few alerts per quarter — mute the pair from the
+alert if you only care about unexpected issuers.
+
+## Cron / systemd (optional, legacy)
+
+The standalone `remotepower-tls-check` runner predates the built-in
+schedule. Keep it only if the server receives zero traffic for long
+stretches AND you don't run the out-of-band scheduler. Suggested cron
+entry every 6 hours:
 
 ```
 0 */6 * * * www-data /var/www/remotepower/cgi-bin/remotepower-tls-check

@@ -64,6 +64,17 @@ Each priority has a **response-time target** in hours, configurable under
 P2 = 4h, P3 = 24h, P4 = 72h). Open tickets show the time remaining, and a red
 **overdue** badge once they pass their target, so breaches are obvious at a glance.
 
+## Business-hours SLA calendar
+
+By default SLA targets count wall-clock hours (24/7). Turn on **Settings →
+Tickets → Business hours** to count them in **business time only** — the SLA
+clock pauses overnight, on weekends, and on configured holidays, so a P3 with a
+"24 business hours" target opened Friday afternoon isn't breached over the
+weekend. Configure a UTC offset, one open window per weekday (blank = closed),
+and a holiday list. When enabled, the computed due date and breach flag come
+from the server so the ticket list and detail agree; leaving it off preserves
+the exact previous wall-clock behaviour.
+
 ## Master and sub-tickets
 
 A big incident often spawns smaller pieces of work. Set a ticket's **Parent** to
@@ -92,6 +103,44 @@ documentation, then its notes — so you usually don't have to type an address.
 Each ticket keeps a chronological thread. Outbound messages (yours) and inbound
 replies (the customer's) are shown as distinct chat bubbles, alongside internal
 notes that are never emailed. The thread auto-scrolls to the newest message.
+
+## Canned replies
+
+Reusable reply snippets for answers you type over and over ("we're looking into
+it", "resolved — please confirm"). Admins manage them under **Settings →
+Tickets → Canned replies** (saving with an existing name updates it); everyone
+gets an **Insert canned reply…** picker above the composer on every ticket.
+Placeholders substitute at insert time:
+
+| Placeholder | Becomes |
+|---|---|
+| `{ticket_id}` | The ticket's `#RP…` number |
+| `{customer}` | The ticket's contact email address |
+| `{assignee}` | The current assignee |
+
+The inserted text is normal composer text — edit it freely before sending.
+`GET/POST /api/tickets/templates`.
+
+## Satisfaction survey (CSAT)
+
+Turn on **Settings → Tickets → Satisfaction survey** to email the contact a
+one-click rating link when a ticket is resolved. The email offers **Good /
+Okay / Bad** — each a signed, single-use URL (`GET /api/tickets/csat`), so the
+customer rates with one click and no login. The rating is stored on the ticket
+and shown as a badge in the list; a second click just acknowledges the existing
+rating. Requires SMTP and a contact email on the ticket; it's sent once, on the
+first resolve, and is loop-safe (never to automated senders).
+
+## Recurring tickets
+
+For chores that must happen on a cadence — a quarterly restore drill, a monthly
+certificate review — define a **recurring ticket** under **Settings → Tickets →
+Recurring tickets**: a subject, optional body, priority and a 5-field cron
+(`min hour day month weekday`, server-local time). When the cron matches, the
+server opens a normal ticket (type *Request*, `created_by: schedule`), deduped
+so a schedule fires at most once per matching minute even across worker
+processes. Disable a schedule to pause it without deleting it.
+`GET/POST /api/tickets/schedules`.
 
 ## A note on privacy
 
