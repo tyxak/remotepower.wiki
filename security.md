@@ -21,13 +21,13 @@ could be exploited is fixed before release, on both the server and the agent.
 
 Each release is reviewed for security at the code level and scanned with an
 external toolchain in addition to the CI guardrails. The most recent review,
-**v5.8.0**, ran a whole-project, eight-stream server + agent security audit with
+**v6.0.1**, ran a whole-project, multi-stream server + agent security audit with
 the SAST tooling (CodeQL, Bandit, gitleaks — all clean) plus a live authenticated
 penetration test of the production deployment, held to the bar — **no Critical,
 High, or Medium finding ships** — see
-security-review-5.8.0. It builds on
-**v5.6.0** (see security-review-5.6.0) and
-**v5.5.0** (see security-review-5.5.0), which
+security-review-6.0.1. It builds on
+**v6.0.0** (see security-review-6.0.0) and
+**v5.8.0** (see security-review-5.8.0), which
 underwent the same review. The v4.10.0
 headline surface, the **Security → Firewall** page (view/edit
 nftables/iptables/ufw/firewalld rules and fail2ban jails), is safe by
@@ -146,7 +146,7 @@ the extended subsystems (WebTerm handshake, CMDB vault, LDAP, TOTP, API keys, AI
 provider, Proxmox/OPNsense/RouterOS integrations, SSRF-guarded outbound calls,
 backup/restore, host-config, and the RBAC scope model). The full reviews live in
 `docs/security-review-*.md`; each release-over-release pass is
-summarised in the latest, security-review-5.8.0.
+summarised in the latest, security-review-6.0.1.
 The codebase is also scanned with a combined **SAST + DAST** pipeline (Bandit,
 gitleaks, semgrep, CodeQL; OWASP ZAP, Nikto, Nuclei, Wapiti, WhatWeb) — the most recent full run reported
 **no exploitable findings** (see *Security testing* below). Summary of the
@@ -323,7 +323,7 @@ RemotePower is reviewed and scanned on an ongoing basis:
 
 - **Manual security reviews** of the server and agent every release
   (see the `docs/security-review-*.md` files; latest:
-  security-review-5.8.0).
+  security-review-6.0.1).
 - **SAST** — [Bandit](https://bandit.readthedocs.io/), gitleaks (secrets),
   semgrep, and a local **CodeQL** run using GitHub's default query suites.
 - **DAST** — [OWASP ZAP](https://www.zaproxy.org/) full active scan,

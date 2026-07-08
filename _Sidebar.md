@@ -94,6 +94,7 @@
 **Helpdesk**
 - [Ticket system](ticket-system)
 - [Contacts](contacts)
+- [Customer portal](customer-portal)
 - [Knowledge base](knowledge-base)
 - [Time-tracking & billing](time-billing)
 
@@ -115,9 +116,9 @@
 - [Cookbook / recipes](cookbook)
 
 **Release notes**
+- [v6.0.1](v6.0.1)
 - [v6.0.0](v6.0.0)
 - [v5.7.0](v5.7.0)
 - [v5.6.0](v5.6.0)
 - [v5.5.0](v5.5.0)
-- [v5.4.0](v5.4.0)
 - [Update history](update-history)
