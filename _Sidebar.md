@@ -1,8 +1,11 @@
 ### [RemotePower](Home)
 
 **Getting started**
+- [Requirements](requirements)
 - [Install](install)
 - [Admin guide](admin-guide)
+- [Command-line (rp / rp tui)](cli)
+- [Settings](settings)
 - [Deployment map](deployment)
 - [Docker / Compose](compose)
 - [HTTPS / TLS](https)
@@ -17,6 +20,7 @@
 - [Agentless devices](agentless-devices)
 - [Bulk operations](bulk-operations)
 - [Host config](host-config)
+- [Agent push channel](push)
 
 **Monitoring & health**
 - [Self-monitoring](self-monitoring)
@@ -46,6 +50,7 @@
 
 **Security**
 - [Security model](security)
+- [Threat model](threat-model)
 - [CVE scanning](cve)
 - [Firewall & fail2ban](firewall)
 - [WG Access (VPN)](wg-access)
@@ -116,9 +121,9 @@
 - [Cookbook / recipes](cookbook)
 
 **Release notes**
+- [v6.1.1](v6.1.1)
+- [v6.1.0](v6.1.0)
 - [v6.0.1](v6.0.1)
 - [v6.0.0](v6.0.0)
 - [v5.7.0](v5.7.0)
-- [v5.6.0](v5.6.0)
-- [v5.5.0](v5.5.0)
 - [Update history](update-history)

@@ -1,5 +1,10 @@
 # Security notes
 
+For a structured threat/mitigation matrix organized by attacker goal
+(spoofing, tampering, repudiation, information disclosure, denial of
+service, elevation of privilege) rather than by feature, see
+[threat-model](threat-model).
+
 - Use HTTPS for anything internet-facing
 - Session tokens are configurable (default 7-day remember-me / 8-hour standard); API keys default to never-expire — set a per-key expiry, or rotate manually if compromised
 - Enrollment PINs are single-use, expire after 10 minutes
@@ -9,7 +14,7 @@
 - CMDB vault uses AES-GCM with PBKDF2-derived keys; passphrase never persisted server-side
 - Custom commands run as root - use the per-device command allowlist for untrusted operators
 - Viewer role users cannot queue commands, change config, or access API keys
-- `apikeys.json`, `tokens.json`, and `users.json` are owned by the CGI user mode `700` - protect your server
+- `apikeys.json`, `tokens.json`, and `users.json` are owned by the app-server user mode `700` - protect your server
 - Agent state files (`/var/lib/remotepower/` mode `0700`) use `O_NOFOLLOW` on every read/write to defeat symlink attacks from local non-root users
 - **Session tokens are hashed at rest** — `tokens.json` is keyed by the SHA-256 of the bearer token, never the token itself, so a leaked file yields no usable session
 - Agents verify the server's TLS certificate (`CERT_REQUIRED` + hostname check); an internal CA can be trusted via `RP_CA_BUNDLE` *in addition to* the system store, never instead of it. The agent→satellite relay hop can also run over HTTPS
@@ -21,13 +26,15 @@ could be exploited is fixed before release, on both the server and the agent.
 
 Each release is reviewed for security at the code level and scanned with an
 external toolchain in addition to the CI guardrails. The most recent review,
-**v6.0.1**, ran a whole-project, multi-stream server + agent security audit with
-the SAST tooling (CodeQL, Bandit, gitleaks — all clean) plus a live authenticated
-penetration test of the production deployment, held to the bar — **no Critical,
-High, or Medium finding ships** — see
-security-review-6.0.1. It builds on
-**v6.0.0** (see security-review-6.0.0) and
-**v5.8.0** (see security-review-5.8.0), which
+**v6.1.0**, ran the full SAST stack (CodeQL, Bandit, gitleaks, Semgrep — all
+clean) plus a structured, independently-verified multi-agent code review of the
+whole diff — the new single-node Postgres/gunicorn+Flask/scheduler/scanner
+default topology got particular attention as new attack surface — held to the
+bar — **no Critical, High, or Medium finding ships** — see
+security-review-6.1.1 (the finalize sweep
+closed a High cross-tenant alerts-isolation gap and two Mediums before ship).
+It builds on **v6.1.0** (see security-review-6.1.0)
+and **v6.0.1** (see security-review-6.0.1), which
 underwent the same review. The v4.10.0
 headline surface, the **Security → Firewall** page (view/edit
 nftables/iptables/ufw/firewalld rules and fail2ban jails), is safe by
@@ -146,7 +153,7 @@ the extended subsystems (WebTerm handshake, CMDB vault, LDAP, TOTP, API keys, AI
 provider, Proxmox/OPNsense/RouterOS integrations, SSRF-guarded outbound calls,
 backup/restore, host-config, and the RBAC scope model). The full reviews live in
 `docs/security-review-*.md`; each release-over-release pass is
-summarised in the latest, security-review-6.0.1.
+summarised in the latest, security-review-6.1.1.
 The codebase is also scanned with a combined **SAST + DAST** pipeline (Bandit,
 gitleaks, semgrep, CodeQL; OWASP ZAP, Nikto, Nuclei, Wapiti, WhatWeb) — the most recent full run reported
 **no exploitable findings** (see *Security testing* below). Summary of the
@@ -289,8 +296,8 @@ defences in place (kept current):
 - Request body capped at 64 KB.
 - Static `.json` and `.tmp` files denied (defence against accidental data-dir exposure).
 - The `/cgi-bin/` path is denied as a static location (defence in depth — the
-  Python backend lives there but is only ever executed via `/api/` through
-  fcgiwrap, so its URL should never resolve to a static file).
+  Python backend lives there but is only ever imported by gunicorn, never
+  served over HTTP, so its URL should never resolve to a static file).
 - HSTS commented out — uncomment after HTTPS is fully tested.
 
 ### Internet-facing access control
@@ -323,7 +330,7 @@ RemotePower is reviewed and scanned on an ongoing basis:
 
 - **Manual security reviews** of the server and agent every release
   (see the `docs/security-review-*.md` files; latest:
-  security-review-6.0.1).
+  security-review-6.1.1).
 - **SAST** — [Bandit](https://bandit.readthedocs.io/), gitleaks (secrets),
   semgrep, and a local **CodeQL** run using GitHub's default query suites.
 - **DAST** — [OWASP ZAP](https://www.zaproxy.org/) full active scan,

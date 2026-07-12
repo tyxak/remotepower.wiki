@@ -11,13 +11,12 @@ the longer, operational companion.
 
 RemotePower has three parts:
 
-- **The server** — nginx in front of Python CGI. It serves the
-  dashboard and API, ingests agent heartbeats, runs CVE and monitor
-  checks, and stores everything in flat JSON files by default — or, on
-  larger fleets, an optional embedded SQLite backend (stdlib only, no
-  external database server) you can switch to in place. See
-  [security](security) for the on-disk data layout and the
-  storage backends.
+- **The server** — nginx in front of a persistent gunicorn/Flask app
+  server. It serves the dashboard and API, ingests agent heartbeats,
+  runs CVE and monitor checks, and stores everything in Postgres (the
+  default, single-node "enterprise" install) or flat JSON/SQLite for a
+  lightweight install. See [security](security) for the on-disk
+  data layout and the storage backends.
 - **The agent** — a small Python script (`remotepower-agent`) on
   each managed host. It heartbeats out to the server every 60
   seconds. The agent reaches the server; the server never needs
@@ -25,8 +24,8 @@ RemotePower has three parts:
 - **The web terminal daemon** *(optional)* — a hardened daemon that
   proxies browser SSH sessions.
 
-The server needs Python 3 (standard library only — no pip packages),
-nginx, and a CGI runner (`fcgiwrap`). The agent needs only Python 3.
+The server needs Python 3, nginx, and gunicorn + Flask (the app
+server). The agent needs only Python 3.
 
 ---
 
@@ -66,16 +65,17 @@ want to wire each piece yourself. On the host that will run the dashboard:
 sudo bash install-server.sh
 ```
 
-The installer provisions nginx, fcgiwrap and the Python pieces,
-lays out the data directory, and prints the dashboard URL plus an
-auto-generated admin password. Use that password for the first
-login.
+The installer provisions nginx, gunicorn + Flask, Postgres, and the
+out-of-band scheduler by default (single-node), lays out the data
+directory, and prints the dashboard URL plus an auto-generated admin
+password. Use that password for the first login.
 
 ### 2.2 What the installer lays down
 
 - The application under the web root (the `server/` tree).
-- A data directory for the JSON state files, created mode `0700`.
-- An nginx vhost with the security headers and the `/api/` CGI
+- A data directory for local state, created mode `0700` (used by the
+  flat-JSON backend, and for files that live on disk even under Postgres).
+- An nginx vhost with the security headers and the `/api/` `proxy_pass`
   location.
 - The state files themselves, written mode `0600`.
 
@@ -148,11 +148,21 @@ it as narrow as the device's role needs.
 Sensitive config — the Proxmox API token secret, for instance — can
 be supplied through an environment variable (`RP_PROXMOX_TOKEN_SECRET`)
 rather than living in `config.json`. The backup export redacts
-secret fields. Set these in the nginx/fcgiwrap service environment.
+secret fields. Set these in `/etc/remotepower/api.env` (the
+`remotepower-wsgi` service's `EnvironmentFile=`).
 
 ---
 
 ## 5. Day-to-day operation
+
+### 5.0 Managing the server itself — `rp`
+
+On the server box, the [`rp`](cli) command controls the RemotePower stack,
+omd/checkmk-style: **`rp status`** (or the live **`rp tui`**) shows every
+component, **`sudo rp restart`** bounces the stack (or one part, `rp restart push`),
+**`sudo rp doctor`** health-checks everything with fixes, `rp logs <component>`
+tails a unit, and `rp deploy` / `rp repair` update or restore it. See
+[cli](cli) for the full guide and troubleshooting table.
 
 ### 5.1 The dashboard
 
@@ -221,7 +231,7 @@ A few controls worth knowing about:
 
 ## 6. Backup &amp; restore
 
-All state lives in the data directory — flat JSON by default, or a
+All state lives in the data directory — PostgreSQL by default (flat JSON with `--no-postgres`), or a
 single `remotepower.db` SQLite file if you switched backends — so
 backing RemotePower up is backing up that directory.
 
@@ -265,9 +275,10 @@ code — upgrading is always a deliberate operator action.
 
 1. **Back up** the data directory (§6).
 2. Pull the new release.
-3. Re-deploy the `server/` tree to the web root.
-4. Reload nginx.
-5. Update agents (the dashboard can push an agent update, or
+3. `sudo bash install.sh update` — self-detects whether that's a plain code
+   deploy or a pre-6.1.0 CGI/SCGI-to-gunicorn/Flask conversion, re-deploys
+   the `server/` tree, and reloads nginx. Full detail: [upgrading](upgrading).
+4. Update agents (the dashboard can push an agent update, or
    re-run `install-client.sh`). Keep agent and server versions
    aligned — a feature that spans both needs both updated.
 
