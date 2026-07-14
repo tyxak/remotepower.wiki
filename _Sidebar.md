@@ -62,6 +62,9 @@
 - [ACME / certificates](acme)
 - [Mitigation](mitigation)
 - [Compliance & controls](compliance)
+- [PII scan](pii-scan)
+- [EDR coverage](edr-coverage)
+- [DNS-blocker control](dns-control)
 - [Exposure](exposure)
 - [Risk](risk)
 - [Software policy](software-policy)
@@ -79,6 +82,7 @@
 - [Webhooks](webhooks)
 - [Terraform / IaC](terraform-api)
 - [AI assistant](ai)
+- [Governed AI executor](ai-executor)
 - [RAG](rag)
 - [Command library](command-library)
 - [Writing a connector](writing-a-connector)
@@ -86,6 +90,7 @@
 **Patching & deploy**
 - [Patches](patches)
 - [Auto-patch](auto-patch)
+- [Package snapshots](patch-snapshots)
 - [App catalog](app-catalog)
 - [Rollouts](rollouts)
 
@@ -105,6 +110,8 @@
 
 **Reference**
 - [Architecture](architecture)
+- [Internals](internals)
+- [Deep testing](testing-deep)
 - [CMDB](cmdb)
 - [Feature inventory](features)
 - [REST API](api)
@@ -121,9 +128,7 @@
 - [Cookbook / recipes](cookbook)
 
 **Release notes**
+- [v6.2.0](v6.2.0)
+- [v6.1.2](v6.1.2)
 - [v6.1.1](v6.1.1)
-- [v6.1.0](v6.1.0)
-- [v6.0.1](v6.0.1)
-- [v6.0.0](v6.0.0)
-- [v5.7.0](v5.7.0)
 - [Update history](update-history)

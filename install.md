@@ -27,11 +27,20 @@ Let's Encrypt cert when you give a public domain. Open the printed URL and log i
 *Add device → Quick install command*, then on the target host:
 
 ```bash
+# Linux / macOS (run as root)
 wget -qO- "https://your-server/install?t=<token>" | sudo sh
 ```
 
-It downloads the **signed** agent, verifies its checksum, enrols with the baked
-one-time token, and the host appears **by its hostname** within ~60 seconds.
+```powershell
+# Windows — in an elevated PowerShell (installs Python automatically if missing)
+powershell -ExecutionPolicy Bypass -Command "iwr 'https://your-server/install.ps1?t=<token>' -UseBasicParsing | iex"
+```
+
+Either downloads the **signed** agent, verifies its checksum, enrols with the
+baked one-time token, and the host appears **by its hostname** within ~60 seconds.
+The dashboard's *Add device → Quick install command* hands you both lines with a
+fresh token. (Windows details, service control, and the offline
+`install-windows.ps1` script: [windows-client](windows-client).)
 
 **Push to many hosts over SSH at once.** From the server checkout, name the hosts
 to enrol:
@@ -192,7 +201,7 @@ This creates a SEPARATE vhost — different data dir (`/var/lib/remotepower-demo
 **Pull the prebuilt image** (published to the GitHub Container Registry on every release; multi-arch — `amd64` and `arm64`, so it runs on x86 servers and ARM SBCs alike):
 
 ```bash
-docker pull ghcr.io/tyxak/remotepower:latest      # or pin a version, e.g. :4.8.0
+docker pull ghcr.io/tyxak/remotepower:latest      # or pin a version, e.g. :6.2.0
 docker run -d --name remotepower -p 8085:8080 -v remotepower-data:/var/lib/remotepower \
   ghcr.io/tyxak/remotepower:latest
 ```
