@@ -128,7 +128,7 @@
 - [Cookbook / recipes](cookbook)
 
 **Release notes**
+- [v6.2.1](v6.2.1)
 - [v6.2.0](v6.2.0)
 - [v6.1.2](v6.1.2)
-- [v6.1.1](v6.1.1)
 - [Update history](update-history)
