@@ -28,6 +28,7 @@
 - [SLA targets](sla)
 - [Active monitors](monitors)
 - [Alert tuning & mute](alert-tuning)
+- [Alert parameters](alert-parameters)
 - [Forecasting](forecast)
 - [Needs attention](attention)
 - [Storage & hardware](storage)
@@ -128,7 +129,7 @@
 - [Cookbook / recipes](cookbook)
 
 **Release notes**
+- [v6.2.2](v6.2.2)
 - [v6.2.1](v6.2.1)
 - [v6.2.0](v6.2.0)
-- [v6.1.2](v6.1.2)
 - [Update history](update-history)
