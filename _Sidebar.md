@@ -29,6 +29,7 @@
 - [Active monitors](monitors)
 - [Alert tuning & mute](alert-tuning)
 - [Alert parameters](alert-parameters)
+- [On-call & escalation](oncall)
 - [Forecasting](forecast)
 - [Needs attention](attention)
 - [Storage & hardware](storage)
@@ -52,6 +53,7 @@
 **Security**
 - [Security model](security)
 - [Threat model](threat-model)
+- [SSO & directory (SAML/OIDC/LDAP)](sso)
 - [CVE scanning](cve)
 - [Firewall & fail2ban](firewall)
 - [WG Access (VPN)](wg-access)
@@ -64,6 +66,7 @@
 - [Mitigation](mitigation)
 - [Compliance & controls](compliance)
 - [PII scan](pii-scan)
+- [Secrets scan & canaries](secret-scan)
 - [EDR coverage](edr-coverage)
 - [DNS-blocker control](dns-control)
 - [Exposure](exposure)
@@ -124,12 +127,13 @@
 - [Keyboard shortcuts](keyboard-shortcuts)
 - [Fleet query](fleet-query)
 - [Sites & teams](sites)
+- [Racks & IPAM](ipam)
 - [Reports](reports)
 - [Links](links)
 - [Cookbook / recipes](cookbook)
 
 **Release notes**
+- [v6.2.3](v6.2.3)
 - [v6.2.2](v6.2.2)
 - [v6.2.1](v6.2.1)
-- [v6.2.0](v6.2.0)
 - [Update history](update-history)
