@@ -12,11 +12,27 @@ sortable, filterable table.
 - **Toggle a check off** on a host to silence it there — the mute is stored
   server-side (`exposure`-style mutes) and honoured by alerting.
 - *Hide muted* and *hide unmonitored* default ON.
+- **Remediate** *(v6.3.0)* — every failing (non-OK) row has a wrench button
+  that generates a host-scoped remediation runbook through the AI advisor:
+  step-by-step fix instructions with verification steps, built from the
+  check's name, group, status and output. Uses your configured AI provider.
+- **Posture radar** *(v6.3.0)* — the device drawer's Audit tab opens with a
+  radar built from these same rows: each check group (core, resources,
+  security, services, hardware, …) is an axis, scored by its share of
+  healthy checks. A host's shape shows *where* it is weak at a glance.
 
 ## Where rows come from
 
 - **Built-ins** — reachability, CPU/RAM/disk thresholds, posture (world-
   exposed ports honour exposure mutes), SMART, patch backlog, CVEs.
+- **OS security posture** — reported by the agent and rendered only on the
+  matching OS, so a host never shows an irrelevant empty row:
+  - **Windows** (`win_posture`) — Defender real-time protection, signature age,
+    tamper protection, BitLocker (OS volume), Windows Firewall profiles, Secure
+    Boot, UAC, the Windows Update service, and a pending-reboot signal.
+  - **macOS** (`mac_posture`) — FileVault disk encryption, the Application
+    Firewall, Gatekeeper, System Integrity Protection (SIP), and automatic
+    security updates.
 - **Custom checks** — server-side process/port checks and agent-side
   file/journal/log checks defined in the Check catalog.
 - **Custom scripts** — a [custom script](custom-scripts) whose exit code

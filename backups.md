@@ -14,6 +14,54 @@ pipeline.
 - `GET/POST /api/backup-jobs`, `PUT/DELETE /api/backup-jobs/{id}`, and
   **Run now** (`POST /api/backup-jobs/{id}/run`).
 - Cron expressions are validated; up to 100 jobs per fleet.
+- **Apply one job to many devices (a baseline).** Pick one or more devices when
+  you create the job — the same backup runs on every one, on demand or on the
+  schedule. (Cross-tenant / out-of-scope devices are filtered out for you.)
+- **On-demand feedback.** For a single-device job, **Run now** waits for the
+  agent's output and shows it in a progress dialog (including rsync's progress
+  lines); a backup that outlasts the wait window keeps running and its output
+  lands in the device's command history. A multi-device run queues on all and
+  reports the count.
+- **Last-run status.** The jobs table shows each job's last **outcome** — ✓
+  succeeded / ✗ failed (with the exit code) / running / never — not just a
+  timestamp, so a job that silently errors every night is obvious at a glance.
+  For a multi-device job the badge summarises per-host results.
+- **Restore browser.** For tar jobs, **Restore** lists the archives at the
+  destination (newest first, the latest pre-selected) so you pick one instead of
+  typing the filename; for a multi-device job you first choose which host to
+  restore to. `POST /api/backup-jobs/{id}/archives`.
+
+### File backup (structured — no shell required)
+
+Instead of typing a command, pick **File backup** as the job type and fill in a
+form: the **source paths** to back up (one per line), a **method** (rsync for
+incremental, or a single tar.gz archive), and a **destination**:
+
+- **SSH** — rsync/tar over ssh to `user@host:/path`. Uses **key authentication**
+  (the host needs an ssh key for the target; no password is ever stored or typed).
+- **NFS** — the export is mounted, the files copied, then unmounted.
+- **SMB/CIFS** — the share is mounted (optionally with a **host-side credentials
+  file**, the same posture as an ssh key), copied, then unmounted.
+
+The server **generates the command** from those fields and validates every value
+against a strict allowlist (absolute paths only, no shell metacharacters, no
+traversal) — the operator never supplies shell text, and **no credential ever
+appears in the generated command** (it runs as root on the host, so this matters).
+rsync progress is captured in the command output, visible in the device's command
+history.
+
+**Restore on demand** — a file-backup job has a **Restore** action that pulls the
+backup back to a directory you choose on the host. It's destructive (it overwrites
+the restore path), so it is admin-only, requires typing `RESTORE` to confirm, and
+is audited. `POST /api/backup-jobs/{id}/restore`.
+
+### Proxmox Backup Server
+
+Configure a **Proxmox Backup Server** instance under **Settings → Integrations**
+(a PBS API token) and its datastores appear on the Backups page — fill %, dedup
+factor, free/total space and estimated-full date per datastore. A full or
+unreachable datastore raises the standard `integration_down` / `integration_recovered`
+alerts.
 
 ## Backup freshness & integrity
 
@@ -50,6 +98,16 @@ the server after a loss:
   24h (`backup.enabled`, state in `self_backup_state.json`, guarded by a
   `.backup_in_progress` sentinel). The gate uses the storage-aware
   `backend_exists()` so it behaves correctly on the SQLite/Postgres backends.
+- A **scheduled restore drill** *(v6.3.0)* runs the same
+  decrypt→decompress→structure-check as the manual test-restore against the
+  latest archive, weekly by default (`backup.drill_days`, 0 disables, max 90 —
+  settable via `POST /api/config` `{"backup": {"drill_days": N}}`). A failing
+  drill fires `restore_drill_failed` (path `self:dr-archive`) into the alert
+  inbox and notification channels; the next passing drill auto-resolves it via
+  `restore_drill_ok`. So "the backup is restorable" is continuously proven,
+  not assumed — if the passphrase changes, the cryptography library breaks, or
+  archives corrupt, you hear about it within a week instead of during a
+  disaster.
 - An optional **WORM audit sink** (`audit_worm_path`) appends the hash-chained
   audit log to a tamper-resistant location (an append-only mount or S3 Object
   Lock), so the audit trail survives even a full compromise.

@@ -42,6 +42,7 @@
 - [Checks](checks)
 - [Services](services)
 - [Logs](log-watch)
+- [Syslog receiver](syslog)
 - [Timeline](timeline)
 - [Trends](trends)
 - [Alerts](alerts)
@@ -125,6 +126,7 @@
 - [Persistent app server (WSGI)](wsgi)
 - [Satellites](satellites)
 - [Keyboard shortcuts](keyboard-shortcuts)
+- [UX & interface](ux)
 - [Fleet query](fleet-query)
 - [Sites & teams](sites)
 - [Racks & IPAM](ipam)
@@ -133,7 +135,7 @@
 - [Cookbook / recipes](cookbook)
 
 **Release notes**
+- [v6.3.0](v6.3.0)
 - [v6.2.3](v6.2.3)
 - [v6.2.2](v6.2.2)
-- [v6.2.1](v6.2.1)
 - [Update history](update-history)
