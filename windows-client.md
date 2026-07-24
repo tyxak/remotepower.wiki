@@ -234,7 +234,10 @@ Parity with the Linux agent for the core management surface (v6.2.0 buildout):
 | **Containers** | docker/podman/k8s | docker CLI (Desktop / Windows containers) *(v6.2.0)* |
 | **Custom checks** (file/job/log/service) | yes | yes; `windows_service` type *(v6.2.0)* |
 | Security posture → Checks | (n/a) | BitLocker, Firewall (per profile), Defender real-time + signature age, Windows Update service *(v6.2.0)* |
-| Compliance scan | OpenSCAP | not ported (oscap is Linux-only; use the cross-platform CIS baseline) |
+| Compliance scan | OpenSCAP | not ported (oscap is Linux-only; use the cross-platform CIS baseline). Triggering an OpenSCAP scan on a Windows/macOS host now returns an honest "Linux only, skipped" instead of a silent no-op *(v6.4.0)* |
+| **Scan packages now** (`force_package_scan`) | apt/dnf refresh | Windows Update pending refresh *(v6.4.0)* |
+| **Update agent now** (`force_agent_upgrade`) | signed self-update | signed self-update *(v6.4.0)* |
+| **Backup-freshness monitors** (`backup_monitors`) | mtime + size | mtime + size *(v6.4.0)* |
 | Runs as | systemd service | **Windows service** (services.msc); scheduled-task fallback *(v6.2.0)* |
 | Read-only audit mode | `/etc/remotepower/audit-mode` | `%ProgramData%\RemotePower\audit-mode` |
 
@@ -255,8 +258,12 @@ if present, else the built-in **Microsoft.Update COM API** — it **never
 auto-reboots**. Third-party app CVEs (Chrome, 7-Zip, VLC, …) are remediated with
 **winget**: `winget:<id>` upgrades one package, `winget:` upgrades all (argv-only,
 package-id charset-validated, no shell). Both ride the audited, maker-checker-gated
-`upgrade` command, and reboot-flagged rollouts queue a `reboot` afterward (Windows
-agents don't reboot on their own).
+`upgrade` command, and reboot-flagged policies/rollouts queue a
+**`reboot-if-required`** afterward *(v6.4.0)* — the agent consults its
+pending-reboot registry signals and reboots only when Windows actually asks
+for one, reporting "no reboot required — skipped" otherwise. (Windows agents
+never reboot on their own; the explicit `reboot` command remains
+unconditional.)
 
 ### Signed self-update
 

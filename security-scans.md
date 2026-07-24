@@ -1,6 +1,6 @@
 # Pentest — how to run an authorized scan
 
-Security Scans let you run a real vulnerability scan (nuclei / nikto / nmap)
+Security Scans let you run a real vulnerability scan (nuclei / nikto / nmap / wpscan)
 against a host or website **you own**, and see the findings in the dashboard.
 
 It is **white-hat only**: you can only scan hosts that are enrolled in
@@ -126,6 +126,106 @@ currently running or queued.
 
 ---
 
+## WordPress scanning (wpscan)
+
+`wpscan` fingerprints a WordPress site and matches core, plugin and theme
+versions against the WPScan vulnerability database.
+
+**wpscan needs a hostname, not an IP.** WordPress answers on a vhost, so
+scanning a host's bare address usually finds nothing. Select the enrolled host
+that serves the site, then put the site's domain in the **vhost** box — the
+scanner sends that as the `Host` header.
+
+That vhost must be an **ownership-verified target** first, which is what stops
+a host you own being used to scan somebody else's domain:
+
+1. Under **External targets**, add the domain.
+2. Publish ONE of the two proofs it shows you — a DNS `TXT` record, or a file
+   at the given path on the site.
+3. Press **Verify**.
+
+Once verified, the domain appears in the vhost box's suggestion list and can be
+scanned — either as a vhost on the enrolled host, or on its own with the
+target's **Scan** button.
+
+- **Passive** enumerates vulnerable plugins/themes plus exposed config backups
+  and database exports (`vp,vt,cb,dbe`) using passive plugin detection.
+- **Active** additionally enumerates **users** and probes plugin paths
+  aggressively. Enumerable usernames are reported as a *medium* finding on
+  their own: they are not a flaw, but they are the target list for the
+  credential attack that starts most real WordPress compromises.
+- **Password attacks are deliberately not available.** wpscan can brute-force
+  logins; that is intrusive, trips account lockouts and floods the target's auth
+  log, so it is not wired into RemotePower at any profile.
+
+### The API token is not optional if you want vulnerabilities
+
+Without a WPScan API token the scan still runs and still reports interesting
+findings, but it **cannot match versions against the vulnerability database** —
+so it finds no vulnerabilities *whatever the state of the site*. A clean result
+in that mode says nothing either way, which is why the scan detail view spells
+it out rather than letting "0 findings" read as "safe".
+
+On the **satellite host**:
+
+1. Get a free token at <https://wpscan.com/api> (25 API requests/day on the
+   free tier — comfortably enough for a handful of sites).
+2. Add it to the scanner's environment file, which
+   `packaging/scanner-setup.sh` created at `/etc/remotepower/scanner.env`:
+
+   ```
+   RP_WPSCAN_API_TOKEN=<your-token>
+   ```
+
+   If you wrote the systemd unit by hand instead, add it there as another
+   `Environment=` line.
+3. `sudo systemctl restart remotepower-scanner`
+4. Re-run the scan.
+
+The satellite reports whether matching was available with each result, so the
+scan detail view tells you which mode a given run used — you never have to
+guess whether an old clean result was a real one.
+
+**Check the token actually reached the process.** The satellite logs what it
+can do at startup:
+
+```
+journalctl -u remotepower-scanner -n 20 | grep capability
+[scanner] capability wpscan_vuln_db: yes
+```
+
+If that says `NO` after you set the token, the variable is not reaching the
+process — most often because the unit was written by hand (the template in this
+document uses `Environment=` lines and does **not** reference
+`/etc/remotepower/scanner.env`). Either add an
+`EnvironmentFile=/etc/remotepower/scanner.env` line to the unit, or put the
+token directly in the unit as another `Environment=` line, then
+`sudo systemctl daemon-reload && sudo systemctl restart remotepower-scanner`.
+
+### Keeping a satellite up to date
+
+A satellite is a script copied onto another host, so it does **not** update with
+the server. Each one reports its version on every poll; the scan form shows it
+next to the satellite name and flags one that is older than the version this
+server ships.
+
+To upgrade, on the satellite host:
+
+```
+sudo install -m 0755 remotepower-scanner.py /opt/remotepower/remotepower-scanner.py
+sudo systemctl restart remotepower-scanner
+```
+
+A satellite showing "version unknown" is older than v4.4.0 (it does not report
+one yet) or has not polled since the server was updated.
+
+### "Scan aborted" vs "no findings"
+
+wpscan exits cleanly and emits valid JSON when it gives up — the target is not
+WordPress, a WAF blocked it, the host was unreachable. RemotePower reports those
+runs as **failed** with the reason, not as a clean scan: a two-second scan
+finding nothing is a signal, not an all-clear.
+
 ## On-host audit (lynis) — no scanner satellite needed
 
 The tools above scan a host *from the network*. There's also an **on-host audit**
@@ -209,6 +309,9 @@ Description=RemotePower scanner satellite
 After=network-online.target docker.service
 
 [Service]
+# Keep settings in ONE file so later additions (e.g. RP_WPSCAN_API_TOKEN) are
+# picked up by a restart alone. `-` means "start even if the file is absent".
+EnvironmentFile=-/etc/remotepower/scanner.env
 Environment=RP_SERVER_URL=https://YOUR-SERVER
 Environment=RP_SATELLITE_TOKEN=PASTE-THE-TOKEN-HERE
 ExecStart=/usr/bin/python3 /opt/remotepower/remotepower-scanner.py

@@ -42,9 +42,10 @@ vector via unescaped SNMP data. It builds on
 security-review-6.2.3 for **v6.2.3** (an exhaustive
 six-dimension audit that verified the release's shared-helper refactors are
 behaviour-preserving and closed a set of pre-existing multi-tenant isolation gaps)
-and **v6.2.2** (see
-security-review-6.2.2, a trust-boundary review of
-the delta-heartbeat protocol and reused HTTPS transport). The v4.10.0
+and **v6.4.0** (see
+security-review-6.4.0, three parallel adversarial
+reviewers over the agentic-triage, flow-receiver and dependency-verification
+code, with the binary flow parser found notably well-hardened). The v4.10.0
 headline surface, the **Security → Firewall** page (view/edit
 nftables/iptables/ufw/firewalld rules and fail2ban jails), is safe by
 construction: every edit is **server-validated against a strict character
@@ -162,7 +163,7 @@ the extended subsystems (WebTerm handshake, CMDB vault, LDAP, TOTP, API keys, AI
 provider, Proxmox/OPNsense/RouterOS integrations, SSRF-guarded outbound calls,
 backup/restore, host-config, and the RBAC scope model). The full reviews live in
 `docs/security-review-*.md`; each release-over-release pass is
-summarised in the latest, security-review-6.2.2.
+summarised in the latest, security-review-6.4.0.
 The codebase is also scanned with a combined **SAST + DAST** pipeline (Bandit,
 gitleaks, semgrep, CodeQL; OWASP ZAP, Nikto, Nuclei, Wapiti, WhatWeb) — the most recent full run reported
 **no exploitable findings** (see *Security testing* below). Summary of the
@@ -339,7 +340,7 @@ RemotePower is reviewed and scanned on an ongoing basis:
 
 - **Manual security reviews** of the server and agent every release
   (see the `docs/security-review-*.md` files; latest:
-  security-review-6.2.2).
+  security-review-6.4.0).
 - **SAST** — [Bandit](https://bandit.readthedocs.io/), gitleaks (secrets),
   semgrep, and a local **CodeQL** run using GitHub's default query suites.
 - **DAST** — [OWASP ZAP](https://www.zaproxy.org/) full active scan,
