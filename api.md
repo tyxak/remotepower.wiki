@@ -1,7 +1,7 @@
 # API reference
 
 > **This page is a curated tour of the most-used endpoints, not the full surface.**
-> RemotePower exposes **576 paths**. The complete, always-current reference is
+> RemotePower exposes **637 paths**. The complete, always-current reference is
 > generated from the live route table — browse it interactively at
 > **`/swagger.html`**, or fetch the OpenAPI 3.1 document at
 > **`/api/openapi.json`**. Anything shipped is in there; this page is hand-written
@@ -16,7 +16,7 @@ Every route is also reachable under the permanent `/api/v1/...` alias.
   offending field, before the handler runs.
 - **A disabled module 404s its whole API prefix.** Switching a module off under
   Settings → Advanced → Optional modules (Alerts, Tickets, Billing, Knowledge base,
-  Compliance, Pentest) makes every route under its prefix return **404** at the
+  Compliance, Pentest, AI executor) makes every route under its prefix return **404** at the
   dispatcher — e.g. all of `/api/tickets/*` with Tickets off. The module is
   genuinely off, not merely hidden from the sidebar.
 - **Tenant isolation.** Where tenancy is enforced, a device id belonging to another
@@ -174,6 +174,18 @@ Every route is also reachable under the permanent `/api/v1/...` alias.
 | `GET`/`POST`/`DELETE` | `/api/webhook/dlq` (+ `/retry`) | admin | Webhook dead-letter queue: list / retry / clear |
 | `POST` | `/api/webhook/replay` | admin | Replay past fleet events to a destination |
 | `GET` | `/api/version` | | Current vs latest release + update-available |
+
+### Ingest, key custody & liveness (v6.3.1–v6.4.1)
+| Method | Endpoint | Auth | Description |
+|--------|----------|------|-------------|
+| `GET` | `/api/health` | - | Unauthenticated liveness probe. Returns `{"status":"ok"}` and **deliberately no version** *(v6.4.1)* — for orchestrators and load balancers |
+| `GET` | `/api/security/advisory` | | "What to fix first" — the prioritized cross-layer list; `?scope=` for fleet / group / tag / host. See [security-advisory](security-advisory) |
+| `POST` | `/api/security/advisory/brief` | | Server-side-redacted brief for the optional AI ordering pass (titles/severities/counts only — never evidence) |
+| `POST` | `/api/devices/:id/snmp/walk` | admin | SNMP **OID browser** — walk any subtree with the device's stored credentials; audited, capped per walk *(v6.4.1)*. See [monitors](monitors) |
+| `POST` | `/api/devices/:id` | | Save device settings from the drawer, including the display **name** *(rename, v6.4.1)* |
+| `GET` | `/api/devices/:id/flows` | | NetFlow/IPFIX top talkers, conversations and protocol breakdown. See [flow](flow) |
+| `POST` | `/api/flow/in/:token` | token | Flow ingest from the `remotepower-flowd` receiver |
+| `GET`/`POST` | `/api/kmip/*` | admin | The KMIP key server — status, config, clients (issue / revoke / re-issue / delete), key inventory, activity log, export / import / reset. See [kmip](kmip) *(v6.4.1)* |
 
 ---
 

@@ -74,6 +74,7 @@
 - [Compliance & controls](compliance)
 - [PII scan](pii-scan)
 - [Secrets scan & canaries](secret-scan)
+- [KMIP key server](kmip)
 - [EDR coverage](edr-coverage)
 - [DNS-blocker control](dns-control)
 - [Exposure](exposure)
@@ -141,7 +142,7 @@
 - [Cookbook / recipes](cookbook)
 
 **Release notes**
+- [v6.4.1](v6.4.1)
 - [v6.4.0](v6.4.0)
 - [v6.3.0](v6.3.0)
-- [v6.2.3](v6.2.3)
 - [Update history](update-history)

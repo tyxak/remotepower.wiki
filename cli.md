@@ -33,7 +33,8 @@ rp help                this help
 > auto-escalate with `sudo` themselves.
 
 A **component** is a stack unit named without the `remotepower-` prefix —
-`wsgi` (the gunicorn app server), `scheduler`, `scanner`, `push`, `webterm`. With
+`wsgi` (the gunicorn app server), `scheduler`, `scanner`, `push`, `webterm`,
+plus the optional ingest/key sidecars `syslogd`, `flowd` and `kmipd`. With
 no component, the lifecycle verbs act on the whole stack (started in dependency
 order, stopped in reverse). `nginx` and `postgresql` are shown as host services
 but are **not** touched by `rp stop`/`start` — they're shared with the rest of the
@@ -69,7 +70,7 @@ it's drawn with box characters and ANSI colour, so it works over plain SSH.
 
 ```text
 ╭─ RemotePower  ·  tviweb01 ───────────────────────────────────────────────╮
-│  version 6.4.0    backend postgres    uptime 3d 4h    load 0.42           │
+│  version 6.4.1    backend postgres    uptime 3d 4h    load 0.42           │
 ├───────────────────────────────────────────────────────────────────────────┤
 │  COMPONENT             STATUS        BOOT       PORT                       │
 │ ▸ ● wsgi               running       enabled    :8090 ✓                    │
@@ -77,11 +78,27 @@ it's drawn with box characters and ANSI colour, so it works over plain SSH.
 │   ● scanner            running       enabled    —                         │
 │   ● push               running       enabled    :8766 ✓                    │
 │   ○ webterm            stopped       disabled   :8765 ✗                    │
+│   ● syslogd            running       enabled    :5514 ✓                    │
+│   · flowd              absent        —          —                         │
+│   ● kmipd              running       enabled    :5696 ✓                    │
 ├───────────────────────────────────────────────────────────────────────────┤
-│  ● 4 running   ○ 1 stopped   ✖ 0 failed                                    │
+│  ● 6 running   ○ 1 stopped   ✖ 0 failed                                    │
+├───────────────────────────────────────────────────────────────────────────┤
+│  INGEST & KEYS                                                             │
+│  syslog  4 src · 1820 lines · just now                                     │
+│  flow    0 mapped · 0 reporting · never                                    │
+│  kmip    on · 2/2 clients · 3/3 keys · op 4m ago                           │
 ╰───────────────────────────────────────────────────────────────────────────╯
   ↑/↓ select   [r]estart [s]tart [x]stop   [d]octor [l]ogs   [q]uit
 ```
+
+The **INGEST & KEYS** block is the part that answers "is it actually working?"
+rather than "is it running?" — how many syslog sources and flow exporters are
+mapped, how much they have ingested, and the KMIP client/key counts with a
+recent-failure count when something is being rejected. It reads through the
+storage backend, so it needs root (`sudo rp tui`); unprivileged it says so
+instead of reporting a misleading zero. It refreshes every 20 seconds, not on
+every frame.
 
 Keys: **↑/↓** (or `j`/`k`) move the selection; **r/s/x** restart / start / stop
 the selected component (via `sudo` if you're not root); **d** runs `rp doctor` in
@@ -118,7 +135,7 @@ Example:
 
 ```text
 $ rp doctor
-rp doctor — RemotePower 6.4.0, backend=postgres
+rp doctor — RemotePower 6.4.1, backend=postgres
 
   OK   code present (/var/www/remotepower)
   OK   data dir /var/lib/remotepower (mode 700)

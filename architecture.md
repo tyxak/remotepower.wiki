@@ -46,7 +46,7 @@ Browser ──HTTPS──► Nginx (your server, bare metal or Docker)
   Switch under Settings → Advanced → Storage backend. See docs/scaling.md.
 
   Out-of-band maintenance scheduler (default since v6.1.0, v5.5.0+):
-    • remotepower-scheduler.service runs the ~33 maintenance sweeps from one
+    • remotepower-scheduler.service runs the ~64 maintenance sweeps from one
       leader-elected process (file-lock + pg_advisory_lock on Postgres) instead
       of piggy-backing on request traffic. --no-scheduler opts back down to the
       request-path cadence. See docs/scaling.md.
@@ -63,6 +63,17 @@ Browser ──HTTPS──► Nginx (your server, bare metal or Docker)
     • Postgres row-level security — tenancy_rls adds FORCE RLS on the devices
       table keyed on a per-request GUC, applied live; DB-enforced defense-in-depth
       beneath the app-layer scope. Both default off, flipped from Settings.
+
+Agent push channel (installed by default; --no-push opts out):
+  • remotepower-push    — wake-nudge daemon. Installed and enabled by the
+    default install, but idle until push_enabled is switched on in Settings,
+    so the channel itself is opt-in. See docs/push.md.
+
+Other optional sidecars (installed on demand, all off by default):
+  • remotepower-syslogd — agentless UDP syslog receiver   (--with-syslogd, docs/syslog.md)
+  • remotepower-flowd   — agentless NetFlow/IPFIX receiver (--with-flowd,   docs/flow.md)
+  • remotepower-kmipd   — KMIP key server for NAS/hypervisor encryption
+                          (--with-kmip, docs/kmip.md)
 
 Optional sibling daemon (only if you install the web terminal):
   systemd: remotepower-webterm.service
@@ -83,7 +94,8 @@ Linux client (CachyOS, Ubuntu, Debian, Arch, Fedora, etc.)
                  └─ sends cpu/mem/disk metrics (if psutil installed)
 
 Windows client (Windows 10/11, Server 2019+)
-  └─ Scheduled Task: RemotePowerAgent (runs `--run` at startup, as SYSTEM)
+  └─ Windows service: RemotePowerAgent (real service via pywin32, SCM auto-restart;
+     falls back to a SYSTEM Scheduled Task when pywin32 is unavailable)
        └─ Python script (remotepower-agent-win.py)
             └─ Same heartbeat protocol as Linux agent
                  ├─ shutdown/reboot via shutdown.exe /s /r
@@ -110,7 +122,7 @@ remotepower/
 ├── .dockerignore
 ├── install-server.sh
 ├── install-client.sh              # Linux client installer
-├── install-windows.ps1            # Windows client installer
+├── install-client.ps1             # Windows client installer (also client/install-windows.ps1)
 ├── deploy-server.sh
 ├── docker/
 │   ├── nginx-docker.conf          # Nginx config for Docker
