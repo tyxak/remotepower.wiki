@@ -134,6 +134,7 @@
 - [Satellites](satellites)
 - [Keyboard shortcuts](keyboard-shortcuts)
 - [UX & interface](ux)
+- [Accessibility](accessibility)
 - [Fleet query](fleet-query)
 - [Sites & teams](sites)
 - [Racks & IPAM](ipam)
@@ -142,7 +143,7 @@
 - [Cookbook / recipes](cookbook)
 
 **Release notes**
+- [v6.4.2](v6.4.2)
 - [v6.4.1](v6.4.1)
 - [v6.4.0](v6.4.0)
-- [v6.3.0](v6.3.0)
 - [Update history](update-history)
