@@ -55,9 +55,9 @@ This split is important for the security story:
 
 ### 1. Generate an API token
 
-In the dashboard: **Settings → API keys → Generate new key**.
+In the dashboard: **Admin → API Keys → Generate new key**.
 Give it a name like `mcp-laptop`. Choose role `viewer` for a strictly
-read-only key, or role `mcp` if you also want the four guarded write
+read-only key, or role `mcp` if you also want the five guarded write
 tools — **the role is the switch**, and it is fixed at creation. Copy
 the resulting token value.
 It's shown once and not recoverable; if you lose it, generate a
@@ -116,9 +116,9 @@ it ) and return a list of your devices.
 
 ## Available tools
 
-**18 tools — 14 read, 4 guarded write.** Each takes a small JSON arguments
+**21 tools — 16 read, 5 guarded write.** Each takes a small JSON arguments
 object; the AI host generates these from your natural-language question. The
-read tools are always available; the four write tools work only for a key
+read tools are always available; the five write tools work only for a key
 created with role `mcp` (see *Guarded write tools* below).
 
 | Tool | What it returns |
@@ -143,12 +143,13 @@ created with role `mcp` (see *Guarded write tools* below).
 > `search_fleet` answers a natural-language question in one shot and lets the
 > fleet rollups (worst CVEs, pending reboots, drift, cert expiry) do the
 > aggregation the model would otherwise have to do by hand. Requires the RAG
-> index to be enabled (Settings → AI → Knowledge index).
+> index to be enabled (Settings → AI assistant → Knowledge index).
 
-The four **write tools** are reachable only by a key whose role is `mcp`:
+The five **write tools** are reachable only by a key whose role is `mcp`:
 
 | Write tool | What it does |
 |---|---|
+| `acknowledge_alert` | Acknowledge one open alert, with an optional note |
 | `reboot_device` | Queue a reboot for one device |
 | `run_saved_script` | Run a script **from the saved library** (by id) — never an arbitrary command |
 | `force_package_scan` | Ask an agent to push its installed-package list now |
@@ -172,9 +173,9 @@ The tools accept friendly names. The MCP server does:
 You can also pass full names. The matching is conservative — it
 only auto-disambiguates when there's exactly one match.
 
-## Guarded write tools — and what's still deliberately absent
+## Guarded write tools — and what's still absent
 
-The four write tools (`reboot_device`, `run_saved_script`,
+The five write tools (`reboot_device`, `run_saved_script`,
 `force_package_scan`, `force_acme_rescan`) ship with exactly the guard rails an
 LLM acting on a fleet needs:
 
@@ -184,12 +185,12 @@ LLM acting on a fleet needs:
  back. The AI host's own "Allow this tool to run? [y/n]" consent prompt is
  **not** the control; the server is.
 - **Role-gated, and admins are excluded too.** Only a key created with role
- `mcp` reaches these endpoints. An *admin* key is deliberately rejected here as
+ `mcp` reaches these endpoints. An *admin* key is rejected here as
  well — admins have their own direct endpoints — so anything in the audit log
  that came through this path is unambiguously AI-initiated rather than a human
  clicking a button.
 - **Pre-saved actions only.** `run_saved_script` runs a script from the library
- by id — there is deliberately **no `run_command`** and **no `edit_device`**, so
+ by id — there is **no `run_command`** and **no `edit_device`**, so
  the model can never assemble an arbitrary shell command.
 - **Per-token roles + scope.** Write calls are checked against the token's role
  permissions and device scope, just like any other action.
@@ -198,7 +199,7 @@ LLM acting on a fleet needs:
 So the worst outcome of a confused model is bounded: it can reboot a host or run
 a vetted library script you already trust — never run an arbitrary command or
 shut a box down off-script. If you want a purely read-only assistant, create the
-key with role `viewer`; all four write tools then refuse it permanently.
+key with role `viewer`; all five write tools then refuse it permanently.
 
 ## Security model
 

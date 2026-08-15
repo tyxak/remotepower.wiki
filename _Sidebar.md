@@ -14,6 +14,7 @@
 - [Self-signed TLS](tls-selfsigned)
 - [Upgrading](upgrading)
 - [Troubleshooting](troubleshooting)
+- [Finding your way around](navigation)
 
 **Agents & devices**
 - [Agent commands](agent-commands)
@@ -80,6 +81,8 @@
 - [Exposure](exposure)
 - [Risk](risk)
 - [Software policy](software-policy)
+- [Access review](access-review)
+- [Incident response](incident-response)
 
 **Integrations & automation**
 - [Homelab integrations](integrations)
@@ -98,6 +101,7 @@
 - [RAG](rag)
 - [Command library](command-library)
 - [Writing a connector](writing-a-connector)
+- [Autonomous remediation](autonomy)
 
 **Patching & deploy**
 - [Patches](patches)
@@ -141,9 +145,12 @@
 - [Reports](reports)
 - [Links](links)
 - [Cookbook / recipes](cookbook)
+- [Data explorer](data-explorer)
+- [Data retention](data-retention)
+- [Release checklist](release-checklist)
 
 **Release notes**
+- [v7.0.0](v7.0.0)
 - [v6.4.2](v6.4.2)
 - [v6.4.1](v6.4.1)
-- [v6.4.0](v6.4.0)
 - [Update history](update-history)

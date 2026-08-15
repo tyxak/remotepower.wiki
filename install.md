@@ -117,7 +117,7 @@ add_header Strict-Transport-Security "max-age=63072000; includeSubDomains; prelo
 Then reload nginx: `sudo nginx -t && sudo systemctl reload nginx`.
 
 **Using acme.sh / DNS-01 instead?** RemotePower has built-in ACME support
-(Settings → ACME / Let's Encrypt) that can issue and renew certificates
+(Settings → Integrations → ACME / Let's Encrypt) that can issue and renew certificates
 for your devices using Cloudflare, Hetzner, Route 53, and others — no
 certbot needed once the server itself has a cert.
 
@@ -130,7 +130,10 @@ server-only change. Full guide and decision tree:
 [`docs/tls-selfsigned`](tls-selfsigned).
 
 For a hardened production nginx config (TLS 1.2+, OCSP, rate-limiting,
-IP allowlist), see [`deploy/nginx/remotepower.conf`](../deploy/nginx/remotepower.conf).
+IP allowlist), see [`deploy/nginx/remotepower.conf`](https://github.com/tyxak/remotepower/blob/main/deploy/nginx/remotepower.conf)
+in the repository. (`deploy/` does not part of the release
+tarball, so a relative link here would resolve for someone reading the
+source and dangle for everyone reading the shipped docs or the wiki.)
 
 ### Client (on the host you want to manage)
 
@@ -176,7 +179,7 @@ Interactive CLI for adding users, changing passwords, deleting accounts, and lis
 served by **gunicorn** through a real Flask app (`server/cgi-bin/wsgi.py`,
 thread-local request isolation, no fork) — paired with a dedicated,
 leader-elected maintenance scheduler that runs the cadence off the request
-path (measured ~25× lower request latency on a networked Postgres backend),
+path (roughly an order of magnitude lower request latency on a networked Postgres backend — see wsgi.md for what that figure is and is not),
 plus a co-located scanner satellite for Security → Pentest. This is the
 **only** server (the earlier CGI/fcgiwrap and SCGI-worker paths are retired);
 `--no-scheduler`/`--no-postgres`/`--no-scanner` opt back down to a lighter
@@ -208,6 +211,19 @@ docker run -d --name remotepower -p 443:8443 -p 80:8080 \
   ghcr.io/tyxak/remotepower:latest
 ```
 
+**Verify it before you run it** *(v7.0.0)* — the images are cosign-signed
+(keyless, bound to the release workflow's identity):
+
+```bash
+cosign verify ghcr.io/tyxak/remotepower:latest \
+  --certificate-identity-regexp '^https://github.com/tyxak/remotepower/\.github/workflows/release\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Both flags are required to make it a check: a bare `cosign verify` accepts a
+signature from any identity. See [security](security#threat-model) for why
+the signing is keyless.
+
 The container serves **self-signed HTTPS on 8443** and plain HTTP on 8080
 (health, `/ca.crt`, and a redirect to HTTPS). Set `RP_TLS_HOST` to the address
 agents and browsers actually use, or the certificate won't match.
@@ -219,7 +235,7 @@ git clone https://github.com/tyxak/remotepower && cd remotepower
 docker compose up -d
 ```
 
-(To run the published image via compose instead of building, replace `build: .` with `image: ghcr.io/tyxak/remotepower:latest` in `docker-compose.yml`.)
+(To run the published image via compose instead of building, replace `build:.` with `image: ghcr.io/tyxak/remotepower:latest` in `docker-compose.yml`.)
 
 Dashboard at **`https://localhost/`**. Compose publishes host `443` → container `8443` (self-signed HTTPS, on by default) and host `80` → `8080`; remap either with `RP_HTTPS_PORT=8443 RP_HTTP_PORT=8080 docker compose up -d`, and set `RP_TLS_HOST` to the address you actually reach it on (see [tls-selfsigned](tls-selfsigned)). Put a TLS-terminating reverse proxy (Caddy, Traefik, nginx) in front instead if you'd rather it hold the certificate.
 

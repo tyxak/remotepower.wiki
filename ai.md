@@ -108,6 +108,35 @@ This block must appear **before** any catch-all `location ^~ /api/`
 block in the same server stanza — nginx routes on first match.
 `sudo nginx -t && sudo systemctl reload nginx` after editing.
 
+## What the model is told about your fleet
+
+Every request carries a short **fleet snapshot** preamble: a count line, then one
+line per host with its name, OS, package manager, online state, group and your
+own notes.
+
+Since v7.0.0 a host also names its **notable conditions** — high CPU, memory or
+disk, a pending reboot, failed units, mount problems, an inactive host firewall,
+unencrypted disks, an unsynchronised clock, quarantined files, or the agent's own
+"my metrics are limited" signal. Before that the preamble was pure inventory, so
+an advisor asked what to fix first saw a list of machines and nothing about their
+state.
+
+Two things about it worth knowing:
+
+- **A healthy host adds nothing.** Conditions appear only when they cross the
+  same thresholds the product already alerts on, so a fleet that is fine costs
+  no extra tokens and never shows the model a "problem" your own pages call
+  fine.
+- **Each host names at most four.** One very sick machine must not crowd out the
+  rest of the fleet in a bounded prompt.
+
+Anything beyond that comes from [RAG retrieval](rag), which fires per
+question. The preamble is what the model knows before it retrieves anything.
+
+The privacy toggles below apply to this preamble exactly as they do to
+everything else — with **Send hostnames** off, the host names in it are
+redacted too.
+
 ## Privacy toggles
 
 Located under Settings → AI assistant → **Privacy**.
@@ -183,7 +212,7 @@ fleet context attached automatically. They fall into five groups:
 
 Cards marked with an input prompt you for a target (a host, zone, CVE, or a
 command to review) first. Every Insight is a tunable prompt
-(Settings → AI → Prompts), rate-limited and redaction-aware like the inline
+(Settings → AI assistant → Prompts), rate-limited and redaction-aware like the inline
 Explain/Investigate buttons below. The firewall auditor is also reachable as an
 **AI audit** button on each host in the Firewall page.
 
@@ -227,14 +256,14 @@ a final verdict) each round, hard-capped at 4 tool calls, every tool result
 clipped and secret-redacted.
 
 The verdict (root cause, confidence, evidence lines, recommended action, and —
-when the evidence genuinely suggests adversary behaviour — **proof-labelled
+when the evidence suggests adversary behaviour — **proof-labelled
 MITRE ATT&CK techniques**: observed / inferred / theoretical, never a claim of
 certainty) and the tool trail are stored on the alert and reopen from the
 **AI verdict** badge on the row. The model **never executes anything** — acting on a verdict
 stays on the existing approval-gated paths (mitigate playbooks, the governed
 AI executor). Cross-tenant or out-of-scope alert ids 404.
 
-**Automatic triage (opt-in, off by default).** Settings → AI Assistant →
+**Automatic triage (opt-in, off by default).** Settings → AI assistant Assistant →
 *Automatic alert triage* runs the same loop on new open alerts from the
 maintenance cadence: one alert per tick, a severity floor (default High and
 up), and a daily run cap (default 20). Verdicts store as `by: auto`. With
@@ -256,7 +285,7 @@ The `log_sweep` evidence tool is self-provisioning: a missing or stale
 run has fresh evidence.
 
 Both prompt keys (`log_sweep_rca`, `alert_triage`) are tunable under
-Settings → AI → Prompts.
+Settings → AI assistant → Prompts.
 
 ## button inventory
 
@@ -391,7 +420,7 @@ dozens of advisor cards across the proactive, incident, planning,
 natural-language-config and advisors categories (see the **AI Insights
 hub** section above, and `features.md` for the full, current set). Each
 card in the AI Insights grid maps to one `SYSTEM_PROMPTS` key, and every
-key is editable under **Settings → AI → Prompts**.
+key is editable under **Settings → AI assistant → Prompts**.
 
 ## Storage
 
@@ -404,11 +433,11 @@ key is editable under **Settings → AI → Prompts**.
 - **Audit log**: every `/api/ai/chat` call appends an entry to the
  audit log with provider, model, token counts, elapsed time,
  context label, and rate-limit position. **Content is not logged**
- — neither the prompt nor the response. That's deliberate.
+ — neither the prompt nor the response. that's on purpose.
 
 ## Troubleshooting
 
-### "AI is disabled. Configure in Settings → AI."
+### "AI is disabled. Configure in Settings → AI assistant."
 
 The Enabled toggle in Settings → AI assistant is off. Turn it on,
 configure a provider, save.
@@ -460,12 +489,12 @@ transitions stay unconditional.
 
 ## What's not in scope
 
-These are deliberately deferred. Each one is a real feature, none
-of them are in this release:
+These are deferred. Each one is a real feature, none
+of them are in this release. (Tool calls / agent mode used to be on
+this list; it shipped in v6.4.0 as the bounded investigate loop
+described above, where the model requests evidence through a fixed
+set of read-only calls rather than being handed the API.)
 
-- **Tool calls / agent mode.** Letting the model query
- `/api/devices` etc. is interesting but needs a separate
- Settings toggle and a read-only action allowlist. Queued.
 - **Streaming responses.** Visible benefit small for 1–30s
  requests; complications with app-server buffering and nginx
  buffering large. Sync request/response only.

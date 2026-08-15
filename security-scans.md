@@ -27,7 +27,7 @@ There are two one-time things to set up, then scanning is **3 clicks**.
 
 ### Step 1. Create a scanner token
 
-1. In RemotePower, go to **Settings → API Keys** and create a key (role:
+1. In RemotePower, go to **Admin → API Keys** and create a key (role:
    **admin**). Copy it.
 2. On any machine with `curl`, run this — replace `YOUR-SERVER` and `YOUR-API-KEY`:
 
@@ -154,7 +154,7 @@ target's **Scan** button.
   aggressively. Enumerable usernames are reported as a *medium* finding on
   their own: they are not a flaw, but they are the target list for the
   credential attack that starts most real WordPress compromises.
-- **Password attacks are deliberately not available.** wpscan can brute-force
+- **Password attacks do not available.** wpscan can brute-force
   logins; that is intrusive, trips account lockouts and floods the target's auth
   log, so it is not wired into RemotePower at any profile.
 
@@ -275,7 +275,7 @@ is all that's needed.
 | **"scan target not found or not ownership-verified"** | You tried to scan a domain before clicking **Verify** (Part 3, step 4). |
 | Verify keeps failing | The DNS TXT record hasn't propagated yet (wait a few minutes), or the `/.well-known` file isn't reachable over HTTP/HTTPS. Double-check the exact value matches. |
 | Findings show `failed` with a timeout | The scan exceeded its time budget. Raise it: `RP_SCAN_TIMEOUT=1800` (seconds) on the scanner. |
-| You don't see the **Pentest** page | Your role lacks the **scan** permission. Ask an admin (Settings → Roles). |
+| You don't see the **Pentest** page | Your role lacks the **scan** permission. Ask an admin (Admin → Users → Roles). |
 
 ---
 

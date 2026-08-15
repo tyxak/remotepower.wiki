@@ -21,7 +21,7 @@ expected downtime (patching, reboots, migrations) doesn't page anyone.
   data keeps flowing, so [Trends](trends) and [Timeline](timeline) stay
   complete.
 - [Auto-patch](auto-patch) upgrades and [scheduled commands](schedule)
-  deliberately honour maintenance windows and device quarantine.
+  honour maintenance windows and device quarantine.
 
 ## Related
 

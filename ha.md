@@ -95,13 +95,13 @@ server is unreachable (v6.2.x), and follow the same URL.
 ## Backups are not HA (do both)
 
 Replication replicates mistakes and ransomware faithfully. Keep the built-in
-encrypted backups (Settings → Backup) + **weekly restore drills** (v6.3.0)
+encrypted backups (Settings → Backups) + **weekly restore drills** (v6.3.0)
 pointed at storage that lives on neither node. HA answers "a node died";
 backups answer "the data is wrong".
 
 ## Capacity target and how to verify it
 
-The reference topology is sized and tested against an explicit target —
+The reference topology is sized against an explicit target —
 verify on your hardware rather than trusting ours:
 
 - **Target: 1,000 devices at a 60 s poll** ≈ 17 heartbeats/s sustained (plus
@@ -119,7 +119,7 @@ verify on your hardware rather than trusting ours:
   for the multi-node app tier behind a load balancer (the same floating-IP
   pattern, load-balanced instead of active/passive).
 
-## What this deliberately is not
+## What this is not
 
 - **Not active/active application HA** — one scheduler, one Postgres primary.
   Active/active app workers behind a load balancer work (scaling.md Step 4),

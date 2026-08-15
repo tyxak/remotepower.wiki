@@ -51,7 +51,7 @@ Unmapped exporters are dropped and logged (at most once per 10 min each).
 ## Where it shows up
 
 Device drawer → **Network flows**: the latest window's top talkers (by bytes),
-top conversations (`src → dst :port/proto`), the protocol split, and totals.
+top conversations (`src → dst:port/proto`), the protocol split, and totals.
 `GET /api/devices/{id}/flows` returns `{latest, history}` (a short rolling
 history of total-bytes/flows for a trend). The receiver appears on the
 Server-status **Distributed subsystems** card once sources are enrolled.
@@ -60,9 +60,71 @@ Server-status **Distributed subsystems** card once sources are enrolled.
 
 The daemon re-aggregates to the top ~20 talkers/conversations per flush, and the
 server re-caps every size on ingest (never trusts the sender). Only the **latest
-rollup** plus a short (~4 h) history of totals is kept per device — this is a
-live traffic view, not a long-term flow archive. For long-term flow retention,
-export to a dedicated collector (nfdump/nfcapd, Elastiflow) in parallel.
+rollup** plus a short (**~4 minutes**) history of totals is kept per device —
+this is a live traffic view, not a long-term flow archive. For long-term flow
+retention, export to a dedicated collector (nfdump/nfcapd, Elastiflow) in
+parallel.
+
+Two consequences worth stating plainly, because they decide what can be built
+on this and what cannot:
+
+- **The cut is by BYTES.** The top-20 keeps the heaviest conversations, which is
+  the right choice for "what is saturating this link" and the wrong one for
+  security. A beacon, a lateral SSH hop or a port scan is low-byte by
+  construction and will not appear at all. Do not build a detection on this
+  data that depends on seeing small flows.
+- **Absence of a flow is not absence of traffic.** An exporter sees only
+  *routed* traffic, so same-VLAN host-to-host conversations are invisible to it
+  no matter how large.
+
+## When an exporter stops (the "export stopped" alert)
+
+A router whose export configuration, capability token or udp/2055 path breaks
+used to be **invisible**: the drawer simply kept showing its last window, and
+dependency verification slowly degraded into false "link broken" alerts about
+links that were fine.
+
+`flow_export_stale` now fires when an enrolled exporter goes quiet, and
+`flow_export_resumed` clears it. Two considered properties:
+
+- It only fires for an exporter that has sent **at least once**. A token created
+  while you are still configuring the router is a setup in progress, not an
+  outage.
+- The window defaults to **3 hours**, tunable under *Settings → Alert
+  parameters → Flow export silence*. It does not minutes: the daemon
+  skips empty windows, so a standby link that only carries traffic during a
+  failover is indistinguishable on the wire from a dead exporter.
+
+Server status counts silent exporters separately, so one healthy router no
+longer hides the rest behind a recent "last export" timestamp — and **names
+them** (v7.0.0), because "1 of 3 exporter(s) silent" leaves you to work out
+which of three routers it meant.
+
+### "Never exported" is usually not the router
+
+The exporter does not hold the token — **the sidecar does**. `remotepower-flowd`
+maps an incoming datagram to a token by its **source IP**, matched against the
+enrolled device's `ip` field. Anything that breaks that lookup drops the token
+from the map, and then nothing can ever arrive no matter how correctly the
+router is configured:
+
+| What Server status says | What it means |
+| --- | --- |
+| `no IP on the device, so the receiver cannot map its packets` | The device this token is scoped to has an empty `ip`. The receiver has nothing to match the datagram's source address against. Set the device's IP to the address the flow packets come *from*. |
+| `token disabled` | The token exists but is switched off under Settings → Integrations → Inbound webhooks. |
+| `the device it is scoped to no longer exists` | The device was deleted and the token outlived it. Revoke the token or re-scope it. |
+| `never exported` (no reason given) | The mapping is sound, so the silence is upstream: the router isn't sending, or udp/2055 is blocked between it and the receiver. |
+
+The first three also raise **`ingest_source_unmappable`** (cleared by
+`ingest_source_mapped`), because a source dropping every packet is data loss and
+a card on a page nobody has open during an outage is not a control. It fires per
+token, so two dead sources are two alerts and fixing one does not close the
+other. A **disabled** token is never alerted on — switching one off
+is a decision, and alerting on decisions is how an event earns a mute.
+
+The first three are reported only for a token that has **never** received
+anything — a token that used to work and then stopped is a real outage, and
+labelling it a misconfiguration would point you at the wrong end of the wire.
 
 ## Verifying declared dependencies (the "missing edge" alert)
 
@@ -83,7 +145,7 @@ dependency link). Once an edge is declared, this feature watches it:
   edge that went silent because an endpoint is **offline** reads **Silent** (it's
   collateral of the offline alert, not a separate break).
 
-Alerting is **off by default** — enable it under **Settings → Alerts →
+Alerting is **off by default** — enable it under **Settings → Alerting →
 Service-dependency link alerts**, where you also set the silence window (default
 30 minutes). The read-only status view is always available:
 `GET /api/dependency-health` and the **Dependency link health** card on the

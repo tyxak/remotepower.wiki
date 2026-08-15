@@ -15,7 +15,7 @@ default; nginx's shipped `remotepower-locations.conf` already `proxy_pass`es
 `wsgi:application` target, error handling, and Flask's own test client all
 work). Business logic is unchanged: every request still runs the exact same
 `api.main()` request path (dispatch table, auth, CSRF/read-only/IP-allowlist
-enforcement, the ~64 maintenance sweeps) that has always served RemotePower —
+enforcement, the ~73 maintenance sweeps) that has always served RemotePower —
 only the transport shell (CGI vs a persistent Flask/gunicorn process) changed.
 
 ## Concurrency: threads and/or processes
@@ -63,7 +63,7 @@ systemctl daemon-reload && systemctl restart remotepower-wsgi
 
 ## Out-of-band maintenance scheduler (default on)
 
-RemotePower runs ~64 background maintenance sweeps (monitors, IMAP ingest,
+RemotePower runs ~73 background maintenance sweeps (monitors, IMAP ingest,
 KEV/EPSS refresh, scheduled reports, backups, escalation, …). Left
 in-process they'd **piggy-back on request traffic** — when a request arrives,
 `main()` runs whatever is due. Two limits at scale: with **no traffic
@@ -90,11 +90,16 @@ systemctl restart remotepower-wsgi
 - **Interval:** `RP_SCHEDULER_INTERVAL` seconds (default 60). Sweeps are
   each `_if_due`-gated, so the interval just controls how often "what's due"
   is checked.
-- **Measured win:** on a networked Postgres backend the per-request cadence
-  costs one "is it due?" DB round-trip per sweep. In a staging test that was **~0.68
-  s/request on the request path vs ~0.027 s with the scheduler off-path — a
-  ~25× latency drop.** On a networked DB, keeping it on is strongly
-  recommended (it's the default).
+- **Why it matters:** on a networked Postgres backend the per-request cadence
+  costs one "is it due?" DB round-trip per sweep, and there are ~73 sweeps. A
+  one-off staging observation put that at roughly **0.7 s/request on the
+  request path versus ~0.03 s with the scheduler off-path**. Treat those as an
+  order-of-magnitude illustration, not a benchmark: it was a single environment
+  with a particular network latency to the database, and the repo carries no
+  harness that reproduces it. The direction is the durable part — a per-request
+  cadence multiplies your DB round-trip time by the number of sweeps. On a
+  networked DB, keeping the scheduler off-path is strongly recommended (it is
+  the default).
 
 ---
 
@@ -121,7 +126,7 @@ tail -n 5 /var/log/nginx/<vhost>_error.log                # no upstream errors
 
 ## Troubleshooting
 
-**`gunicorn :8090 → 000`** — gunicorn isn't answering. It's stopped
+**`gunicorn:8090 → 000`** — gunicorn isn't answering. It's stopped
 (`systemctl status remotepower-wsgi`), or crash-looping because a dependency
 is missing (`journalctl -u remotepower-wsgi -n 40` — check for a missing
 `flask`/`gunicorn`/`psycopg` import).

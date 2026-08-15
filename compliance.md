@@ -23,6 +23,7 @@ Many of these controls are **opt-in** — see the linked feature docs and
 | Session controls — concurrent-session caps, idle timeout, active-session revoke | CC6.1 | A.8.5 |
 | Service accounts — API keys hashed at rest, per-key device **scope**, source-IP allowlist, rate limit, expiry | CC6.1 | A.5.16, A.8.2 |
 | Privileged access — two-person break-glass credential reveal (audited) | CC6.1 | A.8.2, A.8.18 |
+| Remote administrative access — the compliance report attests resolved **sshd** posture per host — a root **password**, password authentication or empty passwords fail. `PermitRootLogin prohibit-password` (root by key, and Debian's default) is reported as a note on the pass rather than a failure, because a control that fires on every stock Debian host gets ignored. Mapped to PCI 2.2.7, SOC 2 CC6.1 and Essential Eight E8-5; hosts that do not report sshd are `not assessed`, never `pass` *(v7.0.0)* | CC6.1, CC6.6 | A.5.15, A.8.2, A.8.5 |
 | governance switches step-up gated — changing four-eyes approval, MFA-required roles, the WORM sink, audit retention/forwarding, the IP allowlist, SSO-only, tenancy or read-only mode requires the admin to re-verify their password/TOTP, and is audit-logged by name *(v6.4.2)* | CC6.1, CC8.1 | A.5.15, A.8.2, A.8.15 |
 
 ## Cryptography & data protection
@@ -58,7 +59,7 @@ Many of these controls are **opt-in** — see the linked feature docs and
 
 | Capability | SOC 2 | ISO 27001:2022 |
 |---|---|---|
-| Backup & DR — encrypted controller backup, off-host mirroring, **test-restore** verification | A1.2 | A.8.13, A.5.30 |
+| Backup & DR — encrypted controller backup, off-host mirroring, **test-restore** verification of both the local and the off-host copy *(v7.0.0; before that the drill verified the local archive only)* | A1.2 | A.8.13, A.5.30 |
 | Availability — agent/agentless monitoring, maintenance mode/windows, webhook DLQ + replay | A1.1, A1.2 | A.5.30, A.8.16 |
 | Boundary protection — SSRF guards on all outbound, per-IP/login rate limits, IP allowlist, CSP | CC6.6 | A.8.20, A.8.23 |
 | Multi-tenant isolation — RBAC-scoped soft tenancy (group/tag/site); optional **hard multi-tenancy** (`tenancy_enforced`) with optional Postgres **row-level security** (`tenancy_rls`) **(operator)** | CC6.1 | A.5.15, A.8.2 |
@@ -69,7 +70,7 @@ RemotePower holds personal data about **people**, not only about hosts:
 operator accounts and avatars, the Contacts directory (name / role / company /
 email / phone / notes), ticket authors and assignees, ticket comment authors,
 time-billing entries, and audit `actor` fields. (This is distinct from the
-[PII scanner](pii), which finds regulated data on the hosts you manage.)
+[PII scanner](pii-scan), which finds regulated data on the hosts you manage.)
 
 | capability | SOC 2 | ISO 27001:2022 |
 |---|---|---|
@@ -82,7 +83,7 @@ say so explicitly rather than implying a clean sweep:
 
 - **Erasable:** the user account, the avatar file, the session rows, and the
   Contacts record.
-- **Retained — deliberately:** hash-chained **audit-log** entries (rewriting one
+- **Retained —** hash-chained **audit-log** entries (rewriting one
   destroys the tamper-evidence that makes the log evidence at all; retention is
   the lawful position under Art. 17(3)(b)/(e)), plus **ticket authorship**,
   **comment authorship** and **time entries**, which are business and billing
@@ -105,6 +106,27 @@ alerts, running restore drills, rotating keys). Enable the opt-in controls above
 forward the audit log + alerts to your SIEM, and retain the signed evidence exports
 as your audit artifacts.
 
+**Encryption at rest of the control-plane host itself** (A.8.24 / CC6.7) is yours
+too: RemotePower encrypts the CMDB vault and — with `RP_CONFIG_KEY` — config
+secrets, but device tokens, API-key hashes and DR backups live in `RP_DATA_DIR` on
+whatever volume you gave it. **Settings → Security posture** grades that volume
+(v7.0.0) so the gap is visible rather than assumed; inside a container it reports
+"cannot be determined", which is an instruction to check the host, not a pass.
+
+Three of those responsibilities are procedures rather than settings, and each now
+has a page saying exactly which RemotePower surface answers which part of it —
+because "the operator owns this" is not useful guidance on its own:
+
+- **[access-review](access-review)** — the quarterly recertification
+  (CC6.2/CC6.3, A.5.18): which field answers which question, and what the product
+  will not decide for you.
+- **[incident-response](incident-response)** — the RemotePower half of an IR
+  plan (CC7.3/CC7.4, A.5.24–A.5.26), including the case where the control plane
+  itself is the suspect.
+- **[data-retention](data-retention)** — what each store keeps and for how
+  long (A.5.33, A.8.10). Worth reading before you publish a retention period:
+  most stores default to keeping everything forever.
+
 > Framework control IDs are indicative and current as of the 2022 ISO revision +
 > the SOC 2 2017 TSC; map to your auditor's current criteria.
 
@@ -117,7 +139,7 @@ checklist assesses **host firewall state** (PCI 1.2.1 — previously declined as
 unassessable), **anti-malware / protection from malicious software** from the
 actual AV posture rather than patch counts (PCI 5.2.1, HIPAA
 164.308(a)(5)(ii)(B)), and **encryption at rest** on managed hosts —
-BitLocker / FileVault (PCI 3.5.1, HIPAA 164.312(a)(2)(iv)). Every control lands
+BitLocker / FileVault / LUKS (PCI 3.5.1, HIPAA 164.312(a)(2)(iv)). Every control lands
 on one of four verdicts:
 
 - **Pass** — observed state satisfies the control.
@@ -125,7 +147,7 @@ on one of four verdicts:
 - **Not assessed** (amber) — the control *is* assessable, but its capable
   source hasn't run yet: no host has reported package status, no CVE scan is on
   record, no TLS endpoint is monitored, no account baseline exists. This is a
-  **monitoring blind spot** — deliberately shown, never a silent green, so a
+  **monitoring blind spot** — shown, never a silent green, so a
   control does not read Pass just because its offenders list happens to be
   empty.
 - **N/A** (grey) — RemotePower *structurally* cannot assess this control at all

@@ -8,7 +8,7 @@
 > comfortably runs a typical homelab / SMB fleet (up to a few hundred hosts).
 > HA (read replicas/failover), relay satellites, multiple **app nodes** and
 > load balancers below are the separate **heavy-fleet** track — ignore them
-> unless you are genuinely at large scale.
+> unless you are at large scale.
 >
 > To see and control that single-node stack (app server, scheduler, scanner,
 > push) on a box, use [`rp status` / `rp tui` / `rp doctor`](cli).
@@ -154,9 +154,10 @@ in `server/conf/remotepower-wsgi.service`'s `ExecStart` (`install-server.sh`
 installs it by default; a fresh install ships `--workers 4 --threads 8`).
 Request state (context, output buffer, DB connections) is thread-local, so a
 worker serves requests concurrently on threads with no fork and no
-per-request startup cost — validated correct under load on both the SQLite
-and Postgres backends (no load-cache, correlation-id, or response-body bleed
-across threads).
+per-request startup cost. Thread-safety is covered by targeted concurrency
+tests on both the SQLite and Postgres backends (no load-cache, correlation-id
+or response-body bleed across threads) — those are correctness tests, not a
+load benchmark; see the note on the arithmetic above.
 
 - **Workers** ≈ CPU cores (each is a real process — more than that just adds
   memory/context-switch overhead without more throughput on a CPU-bound host).
@@ -189,7 +190,7 @@ systemctl restart remotepower-wsgi
 A host file-lock plus (on Postgres) a `pg_advisory_lock` make it **leader-elected**:
 run one scheduler per node and exactly one — the elected leader — executes the
 sweeps, so it is HA-safe across the load-balanced topology in Step 4. Measured
-**~25× lower request latency** on a networked Postgres backend (the request path
+**roughly an order of magnitude lower request latency** on a networked Postgres backend (a single staging observation, not a benchmark — see wsgi.md; the request path
 no longer makes the per-request due-checks). Roll back by disabling the unit,
 removing `RP_EXTERNAL_SCHEDULER` from `api.env`, and restarting the worker — the
 request path resumes the cadence.
@@ -303,7 +304,7 @@ credentials) is shown on *Settings → Advanced → Storage backend* and in
 ## Step 5 — Relay satellites (segmented / remote networks)
 
 If agents live in networks that can't all reach the central server directly,
-**relay satellites** (Settings → satellites) let agents report to a nearby
+**relay satellites** (Settings → Integrations → satellites) let agents report to a nearby
 satellite that forwards (authenticated) to the server. This fans-in
 connections and avoids opening the central server to every segment. Useful
 for multi-site fleets regardless of raw scale.
@@ -361,8 +362,7 @@ data do traverse the app→DB hop, so encrypt it off-LAN.
 
 At 1000+ agents the time-series and logs are what grow. Keep them bounded:
 
-- **Metric retention** — `metric_samples_retention_days` (Settings → Data
-  retention) controls how far back trend history is kept; the pruner trims
+- **Metric retention** — `metric_samples_retention_days` (Settings → Advanced → Data retention) controls how far back trend history is kept; the pruner trims
   older samples. 30–90 days is typical.
 - **Other retention** — fleet events, alerts, audit log, webhook log all have
   retention/caps in the same framework.
@@ -404,26 +404,34 @@ returns **404**, never 403 (a 403 would confirm the id exists).
 
 Limit: **200 tenants** per instance.
 
-### ⚠ The superadmin trap — read this before you add a customer's operator
+### Which tenant a new account lands in
 
-**`POST /api/users` does not stamp a tenant.** Neither does SSO/SAML JIT
-provisioning, nor SCIM. A new account therefore has **no `tenant_id`**, which
-falls back to `default` — and an account with `role=admin` in the `default`
-tenant *is* a platform superadmin.
+**Every account-creation path now stamps a tenant** *(v7.0.0)*. `POST /api/users`
+and Admin → Users stamp the **creator's** tenant; SSO/SAML/SCIM/LDAP JIT
+provisioning stamps `sso_default_tenant` (see [sso](sso)).
 
-So adding a customer's administrator through **Settings → Users** silently
-grants them **full cross-tenant control of your entire fleet**. There is no
-warning in the UI, and nothing about the resulting account looks unusual.
+This matters because an account with no `tenant_id` falls back to `default`, and
+an account with `role=admin` in the `default` tenant *is* a platform superadmin.
+Before v7.0.0 nothing stamped one, so adding a customer's administrator through
+Admin → Users silently granted them full cross-tenant control — and a
+**tenant** admin creating an account produced one that outranked its own
+creator, which was a privilege-escalation path rather than merely a footgun.
+Both are closed: a superadmin's new accounts land in `default` as before, a
+tenant admin's land in that admin's tenant, and a tenant admin can no longer
+read, promote or delete accounts outside it.
 
-Every account creation must be followed by an explicit tenant assignment:
+You still need an explicit assignment to place an account in a tenant that is
+**not** the creator's — a superadmin onboarding a customer's operator:
 
 ```bash
-# 1. create the operator (Settings → Users, or the API)
+# 1. create the operator (Admin → Users, or the API). Created by a
+#    superadmin, this account lands in `default` — i.e. it IS a superadmin
+#    until step 2 runs.
 curl -sS -X POST https://rp.example.com/api/users \
   -H "X-Token: $SUPERADMIN_TOKEN" -H 'Content-Type: application/json' \
   -d '{"username":"acme-admin","password":"…","role":"admin"}'
 
-# 2. IMMEDIATELY put them in their tenant — until this runs they are a superadmin
+# 2. put them in their tenant
 curl -sS -X POST https://rp.example.com/api/tenants/tn_XXXXXXXX/users \
   -H "X-Token: $SUPERADMIN_TOKEN" -H 'Content-Type: application/json' \
   -d '{"username":"acme-admin"}'
@@ -435,9 +443,12 @@ them are unintentional superadmins.
 
 ### Onboarding a tenant, end to end
 
-Six of the seven tenancy endpoints have **no user interface** — this is an
-API-driven workflow. All of them require a platform superadmin except tenant
-branding (see below).
+Tenant creation, renaming, suspension, deletion and user assignment are in
+**Settings → Security → Tenants** (visible to platform superadmins only). The
+same operations are available over the API, shown below, which is what you want
+for scripted onboarding. All of them require a platform superadmin except tenant
+branding (see below); assigning a **device** to a tenant is done on the device
+itself.
 
 **1. Create the tenant.**
 
@@ -512,8 +523,8 @@ summary is:
 | Tickets | No — one shared store |
 | CMDB assets & credentials | No — one shared store |
 | Billing, time tracking, invoices | No — one shared store |
-| Audit log | No — **deliberately** global; a superadmin needs one complete trail |
-| Users & roles | No — **deliberately** global control-plane |
+| Audit log | No — global on purpose; a superadmin needs one complete trail |
+| Users & roles | No — a global control-plane, on purpose |
 
 ### Other things worth knowing
 
@@ -527,7 +538,12 @@ summary is:
   a superadmin may change the group→role map. See [sso](sso).
 - **A tenant admin cannot promote itself.** `/api/tenants*` is gated on
   superadmin specifically so a tenant admin cannot
-  `POST /api/tenants/default/users {self}` its way to platform control.
+  `POST /api/tenants/default/users {self}` its way to platform control. Until
+  v7.0.0 that gate had an open side door: account creation stamped no tenant, so
+  a tenant admin could create an admin account (which landed in `default`, and
+  was therefore a superadmin), log in as it, and use *that* to move itself. The
+  account-management endpoints are tenant-scoped now — a tenant admin sees,
+  creates, promotes and deletes only within its own tenant.
 - **API keys inherit their creator's tenant** and are filtered by it, so a
   tenant admin's key cannot read across tenants.
 

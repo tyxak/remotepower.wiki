@@ -116,7 +116,14 @@ the server after a loss:
   `backend_exists()` so it behaves correctly on the SQLite/Postgres backends.
 - A **scheduled restore drill** *(v6.3.0)* runs the same
   decrypt→decompress→structure-check as the manual test-restore against the
-  latest archive, weekly by default (`backup.drill_days`, 0 disables, max 90 —
+  latest archive — **and, when an off-host destination is configured, against
+  the copy there too** *(v7.0.0)*. Until then the drill globbed the local
+  directory only, so the off-host copy — the one that exists because it
+  survives losing this machine — had never been verified by anything; a green
+  drill meant the archive on the box that just burned down was fine. If the
+  off-host archive fails, the whole drill fails: a pass has to mean "the backup
+  you would actually restore from works", not "one of the two does". Weekly by
+  default (`backup.drill_days`, 0 disables, max 90 —
   settable via `POST /api/config` `{"backup": {"drill_days": N}}`). A failing
   drill fires `restore_drill_failed` (path `self:dr-archive`) into the alert
   inbox and notification channels; the next passing drill auto-resolves it via
@@ -135,7 +142,7 @@ the server after a loss:
   failure never fails the backup itself, and the result is graded on the
   Security posture page.
 - Optional **RPO/RTO targets** (`backup.rpo_hours`, `backup.rto_hours`,
-  Settings → Maintenance): RPO is graded automatically on
+  Settings → Backups): RPO is graded automatically on
   `GET /api/self/status` against hours-since-last-successful-run (a target
   with no successful run to compare against reads as breached, not silently
   "fine"). RTO is a declared target only — `POST /api/backup/test-restore`
@@ -145,7 +152,7 @@ the server after a loss:
 
 ### Key escrow / break-glass
 
-`RP_BACKUP_PASSPHRASE` is deliberately **never persisted anywhere RemotePower
+`RP_BACKUP_PASSPHRASE` is **never persisted anywhere RemotePower
 controls** — it lives only in the process environment of whatever runs the
 server (systemd unit, Docker Compose, etc.). That's the right posture for the
 passphrase itself, but it means **RemotePower cannot help you if you lose it**:

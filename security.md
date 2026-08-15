@@ -33,10 +33,19 @@ whitelisted, capability-negotiated) and the reused HTTPS transport (same
 certificate/mTLS verification, redirects still refused), and a live header and
 auth-boundary check of production. One agent hardening — a billion-laughs guard on
 the OpenSCAP XML parse — was made from the scan, and the bar held: **no Critical,
-High, or Medium finding ships**. That pass built on **v6.4.0** (see
-security-review-6.4.0, three parallel adversarial
-reviewers over the agentic-triage, flow-receiver and dependency-verification
-code, with the binary flow parser found notably well-hardened) and on
+High, or Medium finding ships**. **v7.0.0** (see security-review-7.0.0) ran in
+four passes. The last one reviewed the release's own new subsystem —
+**autonomous remediation**, the first code in the product that can decide on its
+own to run a command on a host — and found three issues in it, none ever
+reachable because this build plans actions without dispatching them: a command
+assembled from alert text, a parameter that could have re-aimed the action, and
+a safety validation the interpreter would remove in optimised mode. Each was one
+wiring commit from mattering, which is the argument for closing them now. The
+earlier passes went looking at fleet-wide READ endpoints and found three that
+authenticated the caller and then answered as though every caller were an
+unrestricted administrator — metrics, the calendar feed and rack elevation — and
+then at the write side. All long-standing rather than new, all fixed in the
+release that describes them. That pass built on
 security-review-6.4.1 for **v6.4.1**, weighted
 toward the **KMIP key server** — the highest-consequence surface that release
 added, since it holds encryption keys for other people's storage. Every trust
@@ -51,9 +60,11 @@ trade-offs in the open — opt-in legacy ciphers for appliances that offer nothi
 else, and the availability coupling that makes it a mistake to unlock a
 machine's storage against a KMIP server that machine hosts.
 
-The current pass is security-review-6.4.2 for
-**v6.4.2**. It found real defects, and every one of them is fixed before the
-release goes out.
+The current pass is security-review-7.0.0 for
+**v7.0.0**; security-review-6.4.2 and
+security-review-6.4.1 are the two kept before it.
+Each found real defects, and every one of them is fixed before the release goes
+out.
 Configuration secrets stopped being encrypted at rest on one write path; the AI
 privacy toggle did not redact compressed IPv6 addresses; three
 places applied an access-control gate to one endpoint and not to its sibling
@@ -167,7 +178,7 @@ keys are database rows rather than files. The most security-relevant of them:
 **Backup:**
 ```bash
 sudo tar czf remotepower-backup-$(date +%F).tar.gz /var/lib/remotepower/
-# Or via dashboard: Settings → Export backup
+# Or via dashboard: Settings → Backups → Export backup
 ```
 
 ---
@@ -189,10 +200,16 @@ the extended subsystems (WebTerm handshake, CMDB vault, LDAP, TOTP, API keys, AI
 provider, Proxmox/OPNsense/RouterOS integrations, SSRF-guarded outbound calls,
 backup/restore, host-config, and the RBAC scope model). The full reviews live in
 `docs/security-review-*.md`; each release-over-release pass is
-summarised in the latest, security-review-6.4.2.
+summarised in the latest, security-review-7.0.0.
 The codebase is also scanned with a combined **SAST + DAST** pipeline (Bandit,
-gitleaks, semgrep, CodeQL; OWASP ZAP, Nikto, Nuclei, Wapiti, WhatWeb) — the most recent full run reported
-**no exploitable findings** (see *Security testing* below). Summary of the
+gitleaks, Semgrep, CodeQL; OWASP ZAP, Nikto, Nuclei, Wapiti, WhatWeb) — the most
+recent full run reported **no exploitable findings** (see *Security testing*
+below). At v7.0.0 all four static scanners report **zero**: Semgrep 0 across the
+security-audit and secrets rulesets, Bandit 0 new against its baseline with no
+high-severity finding in it, gitleaks clean over the full history, and CodeQL 0
+in both languages under the same configuration production runs. Where a finding
+is by design it carries an inline suppression **with its reason** next to the
+code, rather than being filtered out of sight. Summary of the
 defences in place (kept current):
 
 ### Authentication
@@ -266,7 +283,7 @@ defences in place (kept current):
   multi-destination configurations.
 - Optional `webhook_block_local` config flag refuses POSTs to loopback /
   link-local / unspecified IPs (covers cloud metadata services at
-  169.254.169.254). RFC1918 private networks are deliberately permitted —
+  169.254.169.254). RFC1918 private networks are permitted —
   homelab Gotify / ntfy on the LAN is legitimate.
 - **DNS-rebinding protected.** The webhook sender, the audit→SIEM forwarder, the
   OIDC discovery / token-exchange fetches, and (since v3.9.0) the HTTP uptime
@@ -297,7 +314,7 @@ defences in place (kept current):
 
 - Runs as root by design (needs `dpkg` / `pacman` / `systemctl`), but every
   subprocess invocation uses the argv-list form — no shell injection — except
-  the deliberate `exec:` command path, which is the agent's product feature.
+  the considered `exec:` command path, which is the agent's product feature.
 - TLS verification is mandatory: `CERT_REQUIRED` + `check_hostname=True`;
   `http_post()` rejects non-HTTPS URLs at the function head.
 - Self-updates are SHA-256 verified with `hmac.compare_digest` and applied
@@ -395,6 +412,26 @@ detached **GPG signature** (`.tar.gz.asc`); the signing key fingerprint is
 signature at build time, and the agent self-update can be pinned to require a
 signed binary (fail-closed).
 
+The **container images** are signed too, since v7.0.0 — they were the gap, and
+for most people the image is what actually runs. They use **cosign keyless
+signing** (Sigstore) rather than a key, because the reason the GPG key is kept
+local is that CI must not hold a signing key, and putting a cosign key in CI
+would reintroduce exactly that. The signature is bound to the release workflow's
+OIDC identity, so verification asserts *which workflow in which repository*
+built the image:
+
+```bash
+cosign verify ghcr.io/tyxak/remotepower:7.0.0 \
+  --certificate-identity-regexp '^https://github.com/tyxak/remotepower/\.github/workflows/release\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Both flags matter. A bare `cosign verify` accepts a signature from *any*
+identity, which for a keyless signature means anyone with a GitHub account —
+it proves the image was signed, not by whom, which is not a check. Images are
+signed **by digest**, so the `latest` and `X.Y` tags resolve to the same signed
+digest as the exact version; the images also carry SLSA build provenance.
+
 ## Threat model
 
 **In scope:**
@@ -436,14 +473,22 @@ Recommended for production deployments beyond the secure defaults:
 - [ ] If your deployment must never POST webhooks to internal IPs, enable
       `webhook_block_local` in the config.
 - [ ] Configure a daily backup destination (built-in scheduled backup,
-      **Settings → Backup**) and verify the redacted export can be restored.
+      **Settings → Backups**) and verify the redacted export can be restored.
 - [ ] Review the audit log on a schedule — `/api/audit-log` or
-      **Settings → Audit Log**.
+      **Settings → Security → Audit log**.
 - [ ] If using LDAP/AD, set `ldap_tls_verify: true` and provide a trusted CA;
       only set to `false` for known-self-signed internal directories.
 - [ ] If using the CMDB vault, set a passphrase that meets the complexity
       gate (≥ 12 characters, 2 of 4 character classes) and **store it
       separately** — RemotePower cannot recover it.
+- [ ] **Encrypt the control-plane host's own disk.** The data directory holds
+      every device token, the CMDB credential vault, API-key hashes and the
+      backups — a stolen or decommissioned disk hands over the fleet, and no
+      application-level control can undo that. **Settings → Security posture**
+      reports the state of the volume `RP_DATA_DIR` sits on (v7.0.0); a host
+      that cannot see device-mapper — a container, typically — reports
+      "cannot be determined" rather than a finding, so check the underlying
+      host yourself in that case.
 
 ---
 

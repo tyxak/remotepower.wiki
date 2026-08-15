@@ -41,7 +41,7 @@ prominent banner explaining what stale means and where to look.
 
 The agent probes three runtimes independently:
 
-1. **Docker** — `docker ps --no-trunc --format '{{json .}}'`
+1. **Docker** — `docker ps --no-trunc --format '{{json.}}'`
 2. **Podman** — same command, just `podman` instead of `docker`
 3. **Kubernetes** — `kubectl get pods --all-namespaces -o json` if
    `kubectl` is on PATH and a kubeconfig can be found
@@ -181,7 +181,7 @@ Two suppression rules:
   fire), the staleness of its container data isn't a separate
   alert — the device is dead, you already know.
 - **Skip unmonitored devices.** Devices flagged
-  `monitored=false` are deliberately ignored by all RemotePower
+  `monitored=false` are ignored by all RemotePower
   alerting; this stays consistent.
 
 Webhook payload:
@@ -239,7 +239,7 @@ A mute is a decision about **paging**, not about recording:
 | SIEM forwarding | **still forwarded** |
 | Containers page counts | **still counted**, with an `N muted` note |
 
-The last three are deliberate. **Monitoring → Tuning** still shows
+The last three are on purpose. **Monitoring → Tuning** still shows
 you how often the muted signal fires, which is what you need to
 decide whether the mute should become a fix — and the Containers
 page is an inventory, so it shows everything and flags what is
@@ -329,9 +329,12 @@ can never run. Manage containers on a Mac from the host.
   pause / update and an on-demand log *snapshot* are supported (see
   below); an interactive shell and a `docker logs -f` style follow
   are not. Use the SSH link on the device for those.
-- **No image scanning.** RemotePower's CVE scanner runs against
-  installed packages, not container images. For container CVE
-  scanning, Trivy and Grype both work well as complements.
+- **Image scanning is separate from package CVEs.** The host CVE
+  scanner runs against installed packages; container images are
+  scanned by Trivy on the agent, on a roughly daily cadence and on
+  demand from Security → Image CVEs. Trivy has to be installed on
+  the host — without it the page stays empty. Linux only: the flag
+  that triggers a scan is read by the Linux agent alone.
 - **No restart policy or compose state.** The agent reads `docker
   ps` output, which doesn't include the compose file the container
   came from or its restart policy. Both are visible via `docker
@@ -484,7 +487,7 @@ runtime returned. Different Docker versions render status
 differently ("Up 2 hours" vs "running" depending on `--format`),
 and the server-side `summarise()` handles common variants but
 isn't exhaustive. Look at the per-device modal — the raw status
-string is shown verbatim there.
+string is shown unchanged there.
 
 **`container_stopped` fires when a container restarts.** If a
 restart happens between heartbeats and the new instance has the
