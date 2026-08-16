@@ -4,8 +4,8 @@
 Linux, Windows, and macOS — with agent and agentless devices, a homelab
 integrations layer, and an AI assistant. Single Python backend, no build step.
 
-> Current release: **v7.0.0 "Aut0nomyMatters"** — see the
-> [v7.0.0 release notes](v7.0.0). Full history in
+> Current release: **v7.0.1 "C0llapseMatters"** — see the
+> [v7.0.1 release notes](v7.0.1). Full history in
 > [CHANGELOG.md](https://github.com/tyxak/remotepower/blob/main/CHANGELOG.md).
 
 This wiki is generated from the project's `docs/` tree. The repository
@@ -59,5 +59,5 @@ fastest start; the pages below go deep.
 
 ## Release notes
 
-- **[v7.0.0](v7.0.0)** · **[v6.4.2](v6.4.2)** · **[v6.4.1](v6.4.1)**
+- **[v7.0.1](v7.0.1)** · **[v7.0.0](v7.0.0)** · **[v6.4.2](v6.4.2)**
 - **[Update history](update-history)** · [Full CHANGELOG](https://github.com/tyxak/remotepower/blob/main/CHANGELOG.md)
