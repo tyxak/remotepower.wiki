@@ -6,6 +6,7 @@
 - [Admin guide](admin-guide)
 - [Command-line (rp / rp tui)](cli)
 - [Settings](settings)
+- [My Account](my-account)
 - [Deployment map](deployment)
 - [High availability](ha)
 - [Everyday flow](flow)
@@ -150,7 +151,7 @@
 - [Release checklist](release-checklist)
 
 **Release notes**
+- [v7.0.2](v7.0.2)
 - [v7.0.1](v7.0.1)
 - [v7.0.0](v7.0.0)
-- [v6.4.2](v6.4.2)
 - [Update history](update-history)
