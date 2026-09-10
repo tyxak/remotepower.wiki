@@ -151,7 +151,7 @@
 - [Release checklist](release-checklist)
 
 **Release notes**
+- [v7.0.3](v7.0.3)
 - [v7.0.2](v7.0.2)
 - [v7.0.1](v7.0.1)
-- [v7.0.0](v7.0.0)
 - [Update history](update-history)

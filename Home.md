@@ -4,8 +4,8 @@
 Linux, Windows, and macOS — with agent and agentless devices, a homelab
 integrations layer, and an AI assistant. Single Python backend, no build step.
 
-> Current release: **v7.0.2 "Prec3dentMatters"** — see the
-> [v7.0.2 release notes](v7.0.2). Full history in
+> Current release: **v7.0.3 "C4useMatters"** — see the
+> [v7.0.3 release notes](v7.0.3). Full history in
 > [CHANGELOG.md](https://github.com/tyxak/remotepower/blob/main/CHANGELOG.md).
 
 This wiki is generated from the project's `docs/` tree. The repository
@@ -59,5 +59,5 @@ fastest start; the pages below go deep.
 
 ## Release notes
 
-- **[v7.0.2](v7.0.2)** · **[v7.0.1](v7.0.1)** · **[v7.0.0](v7.0.0)**
+- **[v7.0.3](v7.0.3)** · **[v7.0.2](v7.0.2)** · **[v7.0.1](v7.0.1)**
 - **[Update history](update-history)** · [Full CHANGELOG](https://github.com/tyxak/remotepower/blob/main/CHANGELOG.md)
