@@ -73,6 +73,8 @@
 - [Integrity guard](integrity-guard)
 - [Detection self-test](detection-selftest)
 - [Security advisory](security-advisory)
+- [SSH gateway](sshgw)
+- [Threat intel (IP reputation)](ip-intel)
 - [Compliance & controls](compliance)
 - [PII scan](pii-scan)
 - [Secrets scan & canaries](secret-scan)
@@ -151,7 +153,7 @@
 - [Release checklist](release-checklist)
 
 **Release notes**
+- [v7.1.0](v7.1.0)
 - [v7.0.3](v7.0.3)
 - [v7.0.2](v7.0.2)
-- [v7.0.1](v7.0.1)
 - [Update history](update-history)
