@@ -33,6 +33,15 @@ shipped configuration with nmap, nikto, nuclei and wapiti; and runs the full
 test suite on every storage backend. The write-ups for the last three releases
 are kept:
 
+- security-review-7.3.0 — scoped to the edge feeds
+  and the blocklist: twenty-three issues across the new edge code and the rest of the
+  product (a stored session hash that worked as a session, an IPv6 zone id that
+  reached a root shell, second-factor guesses without a lockout, routes that
+  answered 500 to a body of the wrong type), the scan tools run against the shipped
+  nginx configuration, and what each reported, all caught before release.
+- security-review-7.2.0 — scoped to the log sensor:
+  eight issues in an agent that reads logs an attacker can write to, and the
+  server that turns them into public reports, all caught before release.
 - security-review-7.1.0 — eleven issues, among
   them a tenant admin able to change install-wide state on multi-tenant
   installs, signed alert-email links that took their address from the request,
@@ -40,13 +49,6 @@ are kept:
   attacker's choosing, and the agent's WebSocket channels following redirects
   with the device token. Also a functional bug the web-server scans turned up:
   the shipped nginx configuration refused every dashboard edit sent with PUT.
-- security-review-7.0.3 — fourteen issues: three
-  ways one tenant could reach another, a browser terminal that sent the
-  operator's SSH password to a host it had not verified, two agent channels
-  that ran commands in read-only mode, and an API token that could ride a
-  redirect.
-- security-review-7.0.2 — thirty-six issues from
-  a whole-project pass, and two guards found to be measuring nothing.
 
 Each review found real defects, and every one of them was fixed before the
 release went out.
@@ -100,7 +102,11 @@ running instance in each review.
 
 ### Further hardening
 
-- Session tokens hashed at rest (above).
+- Session tokens hashed at rest (above), and the stored hash is never accepted as a bearer token or as an enrollment token: a leaked `tokens.json` yields nothing to present.
+- A sign-in's failure counter clears only after the whole sign-in has passed, second factor included, so TOTP codes cannot be guessed past the lockout. Every "type your password to confirm" prompt (step-up, the web terminal, SSH-gateway keys, signing, clearing the audit log, 2FA changes, a password change) shares a per-account lockout of its own.
+- Address checks refuse an IPv6 zone id (`fe80::1%eth0`): `ipaddress` accepts any text after the `%`, and the address reaches commands the agent runs as root.
+- The rate-limit store is bounded, so an unauthenticated caller cannot grow it, and 6-digit enrollment PINs share one server-wide guess budget on top of the per-address limit.
+- The customer portal's sign-in link is built only from the configured Portal public URL, never from the request's Host header; with none set, no link is sent.
 - OIDC token-exchange failures log only the HTTP status + OAuth error code, never the IdP response body (which can echo a client secret).
 - Webhook-host classification is anchored to the apex / a real subdomain, so look-alike hosts (`discord.com.attacker.tld`) aren't trusted.
 - AWS cloud-import validates the region against the AWS region shape, fetches through the anti-rebinding, no-redirect opener, and refuses any EC2 response carrying a DTD / entity declarations before parsing (XXE / entity-expansion hardening).

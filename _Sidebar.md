@@ -75,6 +75,7 @@
 - [Security advisory](security-advisory)
 - [SSH gateway](sshgw)
 - [Threat intel (IP reputation)](ip-intel)
+- [Threat intel edge sources (Cloudflare, honeypot)](edge-sources)
 - [Compliance & controls](compliance)
 - [PII scan](pii-scan)
 - [Secrets scan & canaries](secret-scan)
@@ -153,7 +154,7 @@
 - [Release checklist](release-checklist)
 
 **Release notes**
+- [v7.3.0](v7.3.0)
+- [v7.2.0](v7.2.0)
 - [v7.1.0](v7.1.0)
-- [v7.0.3](v7.0.3)
-- [v7.0.2](v7.0.2)
 - [Update history](update-history)
