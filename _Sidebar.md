@@ -76,6 +76,7 @@
 - [SSH gateway](sshgw)
 - [Threat intel (IP reputation)](ip-intel)
 - [Threat intel edge sources (Cloudflare, honeypot)](edge-sources)
+- [Honeypot Worker (build one on Cloudflare)](honeypot-worker)
 - [Compliance & controls](compliance)
 - [PII scan](pii-scan)
 - [Secrets scan & canaries](secret-scan)
