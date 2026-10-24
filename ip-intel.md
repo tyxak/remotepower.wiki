@@ -1,7 +1,7 @@
-# Threat intel: AbuseIPDB and SniffCat
+# Threat Intel: AbuseIPDB and SniffCat
 
 RemotePower already notices when an address hammers a host with failed SSH
-or web logins. Threat intel builds on that. It can:
+or web logins. Threat Intel builds on that. It can:
 
 - **look up** the address with [AbuseIPDB](https://www.abuseipdb.com) and
   [SniffCat](https://sniffcat.com), so you can see whether it's a known
@@ -11,13 +11,20 @@ or web logins. Threat intel builds on that. It can:
 - **block** it for a while on the host it attacked.
 
 All three are off until you turn them on. You'll find everything under
-**Security → Threat intel**.
+**Security → Threat Intel**.
+
+The page has four tabs: **Attackers**, **Active blocks**, **Log sources** and
+**Settings**. A strip of counts above them shows how many addresses were seen,
+reported and are waiting, and opens the matching tab when you click it. The
+provider keys, the log sensor, firewalls and routers, edge sources and the edge
+blocklist are all on **Settings**.
 
 If you also run a web server, a WAF, fail2ban or CrowdSec, the
 [log sensor](#the-log-sensor) lets RemotePower read what those logs say about
 each address, so a report says what the address actually did. If you run
 Cloudflare or a honeypot, [edge sources](#edge-sources) bring in what they saw
-too.
+too, and a firewall or router that sends its syslog to RemotePower can be read
+as [firewall sources](#firewalls-and-routers).
 
 ## How it works
 
@@ -44,7 +51,7 @@ too.
 
 Out of the box RemotePower learns about an attacker from failed SSH logins and
 a few web patterns. The log sensor reads more. Switch it on under
-**Security → Threat intel → Log sensor** and the agent on each Linux host
+**Security → Threat Intel → Log sensor** and the agent on each Linux host
 reads these, read-only, once a minute:
 
 | Log | What it tells RemotePower |
@@ -147,6 +154,10 @@ minutes (SniffCat). If you let RemotePower do the reporting, turn those actions
 off. If you leave them on, nothing breaks: a report the service calls a repeat
 is treated as already done.
 
+The log sensor checks for this. It reads `jail.local`, `jail.d` and `fail2ban.local` on each
+host, and when an uncommented line names AbuseIPDB or SniffCat it adds a note under the Log
+sources table naming the host and the services.
+
 ### Behind Cloudflare or another proxy
 
 If your web server logs the proxy's address instead of the visitor's, every
@@ -165,8 +176,30 @@ host would not match it.
   from its last 2 MB, and nothing older than six hours counts.
 - A plain web address is sent after 3 hostile requests in a pass, or at once if
   fail2ban, CrowdSec or the WAF flagged it.
+  A slow scanner is still caught: the agent keeps what it saw of an address
+  under 3 (up to 2,000 addresses, for six hours) and adds it to the next pass.
 - Network work is limited to 25 addresses a sweep, strongest first, so a short
   daily allowance goes to the addresses that earned it.
+
+## Firewalls and routers
+
+A firewall or router has no agent, but it can send its syslog to RemotePower, and
+the server can read that for the same evidence a host's sensor sends: addresses
+that scanned it, connected to a decoy port, tripped Suricata or CrowdSec, or
+failed to sign in. Switch it on under **Security → Threat Intel → Firewalls and
+routers**. It reads and reports; it blocks nothing on the firewall or router. Off
+until you turn it on.
+
+| Source | What counts |
+|---|---|
+| Refused packets (OPNsense, pfSense, MikroTik RouterOS) | 10 different ports, or 25 refused packets, within 30 minutes |
+| A decoy port (MikroTik RouterOS) | Two connection attempts; reported at once |
+| Suricata alerts (OPNsense) | An alert whose signature names an attack |
+| CrowdSec alerts (OPNsense) | One of its own scenarios raised the alert |
+| Failed sign-ins (RouterOS, OPNsense) | The brute-force threshold |
+
+The setup for each, the formats it reads and what to check when nothing shows
+are in [Firewall sources: OPNsense and MikroTik](firewall-sources).
 
 ## Edge sources
 
@@ -177,7 +210,7 @@ way it reports what your hosts' logs show.
 
 Reading does not block anything: banning stays with whatever you already use,
 such as ModSecurity, CrowdSec, fail2ban or Cloudflare's own rules. Off until you
-turn it on, under **Security → Threat intel → Edge sources**. The
+turn it on, under **Security → Threat Intel → Edge sources**. The
 [edge blocklist](#the-edge-blocklist) below is a separate card, with its own
 switch and its own token.
 
@@ -256,7 +289,7 @@ If you do not run a honeypot yet, [Run a honeypot Worker on Cloudflare](honeypot
 and its permissions, the account id, Test connection, what each card shows and
 what to do when Cloudflare refuses a read. In short: create a read-only token
 (Zone: Zone, Analytics and Zone WAF; Account: Workers Observability, for the
-honeypot's log), paste it with your account id under **Security → Threat intel →
+honeypot's log), paste it with your account id under **Security → Threat Intel →
 Edge sources**, press **Test connection**, and tick the switch.
 
 RemotePower reads every ten minutes (every five at the fastest). A read never
@@ -293,7 +326,7 @@ scripts, so each address is one report with all the evidence. Keep whatever bans
    - SniffCat: sign in, then **API**.
 
    You can use one service or both.
-2. **Security → Threat intel → Providers**: paste the keys and tick what you
+2. **Security → Threat Intel → Providers**: paste the keys and tick what you
    want. Keys are write-only. The page shows that a key is saved, never the
    key itself.
 3. Save.
@@ -308,6 +341,7 @@ Each service has its own daily limits, and you set them on the same page:
 | **Reports per day (each service)** | 900 | Stops reporting to a service once it has been sent this many reports today. |
 | **Reuse a lookup for (hours)** | 24 | How long an answer is kept before the same address is asked about again. |
 | **Report after attempts** | 10 | How many failed attempts an address needs before it is reported. |
+| **Report listed addresses after blocks** | 3 | How many times a firewall must block an address that is on a reputation list (Spamhaus, Dshield, CINS) before it is reported as port scanning. 0 keeps those hits as context only. See [Firewall sources](firewall-sources). |
 | **Report after WAF refusals** | 1 | How many requests the WAF on a host must have refused before an address is reported. Raise it if a single refusal is too little for you. |
 
 The defaults stay under AbuseIPDB's free plan of 1,000 a day. Days run in UTC.
@@ -408,9 +442,9 @@ On the host, the block uses whichever firewall is active: `ufw`, then
 These addresses are **never** blocked:
 
 - private, loopback, link-local and other non-public ranges;
-- every address your devices report as their own;
+- every address your hosts report as their own;
 - the addresses on your UI IP allow-list (Settings → Security);
-- anything on the **Never block** list on the Threat intel page;
+- anything on the **Never block** list on the Threat Intel page;
 - addresses people signed in to RemotePower from in the last 30 days, and
   addresses SSH-gateway sessions came from in that time.
 
@@ -443,8 +477,10 @@ block RemotePower made for that address. The status column says
 
 ## How much it keeps
 
-Threat intel remembers up to 5,000 addresses. When there are more, the ones seen
-longest ago go first. The page is sent the 1,000 most recent and says how many there
+Threat Intel remembers up to 5,000 addresses. An address that nobody has seen for
+90 days is forgotten, so the table does not fill with the past. When there are more
+than 5,000, the ones seen longest ago go first. If you set the Edge blocklist to
+look back further than 90 days, an address it still wants stays. The page is sent the 1,000 most recent and says how many there
 are in all when that is more. The filter above the table works on what the page
 has, so **Load all** asks for everything that is kept, and the filter can then find
 an older address.
@@ -463,7 +499,7 @@ host's heartbeats.
 
 ### Clear the list
 
-**Clear**, above the attackers table, forgets the addresses Threat intel has
+**Clear**, above the attackers table, forgets the addresses Threat Intel has
 recorded and the ones waiting to be looked up. It asks first, and it is for
 administrators. On a multi-tenant install a tenant's administrator clears what
 their own hosts saw, and the edge's addresses are the platform operator's.
@@ -475,7 +511,7 @@ The answer says how many addresses went and how many of each of these it kept:
 | Blocks on hosts and bans at the edge | Each expires by itself and has its own **Unblock** or **Unban**. The sweep still lifts what runs out. |
 | Addresses the [edge blocklist](#the-edge-blocklist) takes from the table | The list is kept equal to its sources, so forgetting one would take it out of your Cloudflare list at the next sync. Turn off **Found by RemotePower** under **Edge blocklist** first if you want those gone too. |
 | The date an address was last reported, for a day | Without it, the next time the address attacks it would be reported again. |
-| Settings and keys, the day's counts, where the feeds had read to, and each host's sensor status | They are not addresses. |
+| Settings and keys, the day's counts, where the feeds had read to, each host's sensor status, and the scans a firewall has only half counted | They are not addresses. The half-counted scans expire within 30 minutes. |
 
 An address that attacks again after a clear is recorded again from the start.
 
@@ -508,6 +544,7 @@ settings or run a manual lookup, which spends the install's daily quota.
 | Log sources: `No permission` | The agent cannot read the file. It runs as root normally, so check how it was started. |
 | Log sources: `Not understood` | Most lines did not match the log's format. Check the `log_format` and that it prints the address, the request and the status. |
 | Log sources: `Cannot be read` | fail2ban logs to syslog or the journal, or ModSecurity writes one file per transaction. Log to a single file. |
+| Log sources: a firewall or router, `Not understood` | Its syslog lines arrived and none could be read. See [Troubleshooting](firewall-sources#troubleshooting) in the firewall guide. |
 | Edge feeds: `Refused by Cloudflare` | Cloudflare refused the firewall events for a zone, grouped and one by one. The line names the zone. Check that the token has **Zone → Analytics → Read** and that its zone list includes that zone. |
 | Edge feeds: `Reading`, with a note that the events are read one at a time | Expected on a Free plan. The grouped view is refused, so each event is read and grouped here. A read carries up to 2,500 events per zone. |
 | Edge feeds: `No permission` | The token cannot read that. **Test connection** shows which check failed; add the permission listed under [Set up the edge feeds](#set-up-the-edge-feeds). |

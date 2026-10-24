@@ -22,7 +22,7 @@ below do not.
 | Section | What it does |
 | --- | --- |
 | **Password** | Change the password you sign in with. You must enter your current password, and every other session is signed out afterwards. |
-| **Two-Factor Authentication (2FA)** | Add a one-time code from an authenticator app. Scan the QR code, confirm one code, and store the recovery codes somewhere safe — they are shown once. |
+| **Two-factor authentication (2FA)** | Add a one-time code from an authenticator app. Scan the QR code, confirm one code, and store the recovery codes somewhere safe — they are shown once. |
 | **Passkeys (WebAuthn)** | Phishing-resistant sign-in with a security key, your phone, or this device's biometrics. You can register more than one and remove any of them. |
 | **Active sessions** | Every browser currently signed in as you, with when it was last used. Revoke anything you do not recognise. |
 
@@ -45,7 +45,7 @@ on you will be asked to enrol at your next sign-in. For the wider picture, read
 | --- | --- |
 | **Appearance** | The theme for *this browser*. **Follow system** tracks your operating system's light/dark setting; **Time of day** switches on the clock instead, which is what you want when the OS is pinned to dark. The accent colour tints buttons and highlights on top of any theme. |
 | **Display units** | Whether timestamps read as *3d ago* or as an absolute time, and whether temperatures are shown in Celsius or Fahrenheit. Readings are stored and alerted on in Celsius either way, so switching the unit cannot move a threshold. |
-| **SSH preferences** | Your default SSH username, used by the quick-SSH link on the Devices page so you don't retype it. |
+| **SSH preferences** | Your default SSH username, used by the quick-SSH link on the Hosts page so you don't retype it. |
 
 ## Time tracking
 

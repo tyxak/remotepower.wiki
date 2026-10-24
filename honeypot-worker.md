@@ -248,7 +248,7 @@ A visit from an address in `ALLOW` shows `"action":"allowlisted"`. You can also 
 The Edge sources guide has every click. For this Worker:
 
 1. Create a read-only token with the **Workers Observability** row, as in [Step 1: Create the API token](edge-sources#step-1-create-the-api-token), and find your [account id](edge-sources#step-2-find-your-account-id).
-2. Enter both under **Security → Threat intel → Edge sources** ([Step 3](edge-sources#step-3-enter-it-in-remotepower)). Leave **Honeypot Worker log** ticked. **Worker names** already says `trap-sink`.
+2. Enter both under **Security → Threat Intel → Edge sources** ([Step 3](edge-sources#step-3-enter-it-in-remotepower)). Leave **Honeypot Worker log** ticked. **Worker names** already says `trap-sink`.
 3. Press **Test connection** ([Step 4](edge-sources#step-4-test-the-connection)). The line `Honeypot log` should say `Works`.
 4. Tick the switch at the top ([Step 5](edge-sources#step-5-switch-it-on)).
 
@@ -263,7 +263,7 @@ RemotePower reads the log every ten minutes unless you changed it, and files eac
 | `bait` | A file that should never be public: `.env`, `.git`, `.aws`, `.ssh`, SQL dumps, `actuator`, `phpunit` | Probing for exposed files and admin pages |
 | `login` | A login or admin page your site does not have | Probing for exposed files and admin pages |
 
-Each line is one hit. An address is reported when its hits reach **Report after attempts**, which is 10 unless you changed it ([Limits on API use](ip-intel#limits-on-api-use)). Until then the attackers list says how far it is, for example `not reported: 9 / 10 attempts so far`. A report reads:
+One hit on a `bait` path is enough to report an address, because nobody innocent asks for `.env` or a database dump ([Edge sources](edge-sources#step-3-enter-it-in-remotepower) has the setting). A hit on a `login` path counts as one attempt, and an address is reported when its hits reach **Report after attempts**, which is 10 unless you changed it ([Limits on API use](ip-intel#limits-on-api-use)). Until then the attackers list says how far it is, for example `not reported: 9 / 10 attempts so far`. A report reads:
 
 ```
 probing for exposed files and admin pages: 12 attempts within 3 minutes, seen by edge honeypot (reported by RemotePower)
@@ -281,7 +281,7 @@ The Worker blocks nobody, and RemotePower only reports. To stop an address at Cl
 2. Add one custom rule to your zone with the expression `(ip.src in $remotepower_blocklist)` and the action **Block**, using the name you gave the list ([Use the list in a rule](edge-sources#use-the-list-in-a-rule)).
 3. To block one address now, press **Ban** on its row in the attackers table ([Ban an address by hand](edge-sources#ban-an-address-by-hand)).
 
-An address reaches the list after RemotePower has reported it, which takes as many hits as **Report after attempts**. A Worker that bans on the first hit is faster, but it needs a token that can edit IP rules inside a Worker that faces the internet, and a job to expire the bans. Doing it from RemotePower keeps that token in one place.
+An address goes into the list at the next sync after RemotePower reports it, which takes as many hits as **Report after attempts**, or after its score reaches **Found addresses: score of at least**. A report does not start a sync. The list is synced every six hours unless you changed **Update every (hours)**, so a reported address can wait that long, and **Sync now** on the card syncs at once. A Worker that bans on the first hit is faster, but it needs a token that can edit IP rules inside a Worker that faces the internet, and a job to expire the bans. Doing it from RemotePower keeps that token in one place.
 
 ## Rules that answer first
 

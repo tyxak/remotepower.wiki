@@ -10,14 +10,14 @@ On this page: [Before you start](#before-you-start) · [What each trap catches](
 
 - The Worker from [Run a honeypot Worker on Cloudflare](honeypot-worker) is deployed, and RemotePower reads its log. Nothing changes on the RemotePower side.
 - Your own addresses are in `ALLOW`. Keep them there while you test, and test one trap at a time.
-- Do not trap a path your site really serves. That goes for every line on this page, including the `robots.txt` decoys and `/backups`.
+- Do not trap a path your site really serves. That goes for every line on this page, including the `robots.txt` decoys and `/backups`. A WordPress site serves `/wp-login.php` and `/xmlrpc.php`, and the config below has routes for both: [Step 3](#step-3-choose-your-traps) says what to delete.
 
 ## What each trap catches
 
 | Trap | `kind` | The visitor asked for | Filed as | Needs |
 |---|---|---|---|---|
 | Loot and exploit paths | `bait` | `.env`, `.git/HEAD`, `.git/config`, `.aws`, `.ssh`, SQL dumps, `actuator`, `phpunit` | Probing for exposed files and admin pages | A route for each path |
-| Login pages | `login` | `wp-login.php`, `xmlrpc.php`, `phpmyadmin`, `administrator` | Probing for exposed files and admin pages | A route for each path |
+| Login pages | `login` | `wp-login.php`, `xmlrpc.php`, `phpmyadmin`, `administrator` | Probing for exposed files and admin pages | A route for each path. On a WordPress site, none for `wp-login.php` or `xmlrpc.php` |
 | A fake git repository | `gitdump` | What a git dump tool asks for after `HEAD`: `objects`, `refs`, `logs`, `index`, `packed-refs` | Probing for exposed files and admin pages | The `.git` route |
 | robots.txt decoys | `robots` | A path that only `robots.txt` names | Unwanted web crawling | Routes for `/robots.txt` and each decoy path |
 | A fake backup directory | `mazeentry`, `maze`, `mazeloot` | The directory, a folder in it, an archive in it | Probing for exposed files and admin pages | The `/backups` route |
@@ -143,6 +143,7 @@ function fakeEnv(env) {
 
 // Was the planted password sent? The header is read for any trap. A body is read only
 // for a POST to a login page, only up to 4 KB, only to compare it, and is never logged.
+// A body that cannot be read is no match, so the visit is still logged and answered.
 async function usedPlanted(request, pw, withBody) {
   if (!pw) return false;
   const auth = request.headers.get("authorization") || "";
@@ -156,12 +157,11 @@ async function usedPlanted(request, pw, withBody) {
   if (!withBody || request.method !== "POST") return false;
   const length = Number(request.headers.get("content-length"));
   if (!(length > 0 && length <= 4096)) return false;
-  const text = await request.text();
-  if (text.includes(pw)) return true;
   try {
-    return decodeURIComponent(text.replace(/\+/g, " ")).includes(pw);
+    const text = await request.text();
+    return text.includes(pw) || decodeURIComponent(text.replace(/\+/g, " ")).includes(pw);
   } catch (e) {
-    return false;
+    return false; // the body did not arrive, or is not valid percent-encoding
   }
 }
 
@@ -224,18 +224,48 @@ function decoy(env, shape, path, missing) {
   return page("Not found\n", text, 404);
 }
 
-// robots.txt: your own file, with the decoy paths added as a group of their own.
+// Your own robots.txt with the decoy lines added to each group in it, right under its
+// User-agent lines. A crawler that finds a group for itself reads only that group, so a
+// decoy left out of it would not be off limits to that crawler. A file with no
+// `User-agent: *` group gets one for every other crawler.
+function withDecoys(text, lines) {
+  const out = [];
+  let agent = -1;
+  let everyone = false;
+  for (const line of text.split("\n")) {
+    const bare = line.replace(/#.*/, "").trim();
+    if (/^user[- ]?agent\s*:/i.test(bare)) {
+      agent = out.length;
+      if (/:\s*\*$/.test(bare)) everyone = true;
+    } else if (bare && agent >= 0) {
+      out.splice(agent + 1, 0, ...lines);
+      agent = -1;
+    }
+    out.push(line);
+  }
+  if (agent >= 0) out.splice(agent + 1, 0, ...lines);
+  const own = out.join("\n").trimEnd();
+  if (everyone) return own + "\n";
+  return (own ? own + "\n\n" : "") + "User-agent: *\n" + lines.join("\n") + "\n";
+}
+
+// robots.txt: your own file with the decoys added. Only a file is added to. When your
+// site has none (404 or 410) the decoys go alone. Any other answer goes back unchanged:
+// a 5xx tells crawlers to stay out until your site answers, and a redirect points them
+// at the file to read.
 async function robots(request) {
   const lines = TRAPS.filter(([k]) => k === "robots").map(([, p]) => "Disallow: " + p);
   if (!lines.length) return fetch(request);
-  let base = "";
+  let site;
+  let text = "";
   try {
-    const own = await fetch(request);
-    if (own.ok) base = (await own.text()).trimEnd() + "\n\n";
+    site = await fetch(request);
+    if (site.ok) text = await site.text();
   } catch (e) {
-    // no robots.txt of your own: send the decoys alone
+    return page("Service unavailable\n", "text/plain; charset=utf-8", 503);
   }
-  return page(base + "User-agent: *\n" + lines.join("\n") + "\n", "text/plain; charset=utf-8");
+  if (!site.ok && site.status !== 404 && site.status !== 410) return site;
+  return page(withDecoys(text, lines), "text/plain; charset=utf-8");
 }
 
 export default {
@@ -307,7 +337,7 @@ routes = [
   { pattern = "*example.com/database.sql*", zone_name = "example.com" },
   { pattern = "*example.com/actuator*", zone_name = "example.com" },
   { pattern = "*example.com/vendor/phpunit/*", zone_name = "example.com" },
-  # Login pages
+  # Login pages. On a WordPress site, delete the wp-login.php and xmlrpc.php lines.
   { pattern = "*example.com/wp-login.php*", zone_name = "example.com" },
   { pattern = "*example.com/xmlrpc.php*", zone_name = "example.com" },
   { pattern = "*example.com/phpmyadmin*", zone_name = "example.com" },
@@ -348,7 +378,7 @@ DECOY_HOSTS = ""
 1. Replace `example.com` with your domain in every route line.
 2. Delete the routes of the traps you do not want. The script can stay as it is, because a path with no route never reaches it.
 3. Rename the `robots.txt` decoys. Edit the three `robots` lines in `TRAPS` and the three matching routes. Pick names that sound worth stealing and that your site does not have.
-4. If your site is not WordPress, remove the `#` from the three WordPress routes. On a WordPress site leave them off: those paths are real.
+4. If your site is not WordPress, remove the `#` from the three WordPress routes. On a WordPress site leave them off, and delete the routes for `/wp-login.php` and `/xmlrpc.php` as well. All five paths are real there, and with those two routes on, your own logins and anything that uses XML-RPC would get the fake page instead of WordPress.
 5. To use the planted password and the decoy hosts, follow [The planted password](#the-planted-password) and [Decoy hosts](#decoy-hosts). Leave both empty to skip them.
 
 ## Step 4: Deploy and check each one
@@ -363,7 +393,7 @@ Ask for each trap in another terminal and watch the `kind` in the log:
 | Ask for | You should see | `kind` |
 |---|---|---|
 | `curl -i https://example.com/.git/refs/heads/main` | A 40 character hash | `gitdump` |
-| `curl https://example.com/robots.txt` | Your own file, with a `User-agent: *` group of `Disallow:` lines added at the end | No line: the file is the bait, not a hit |
+| `curl https://example.com/robots.txt` | Your own file, with the decoy `Disallow:` lines added under each `User-agent:` group. A file with no `User-agent: *` group gets one at the end | No line: the file is the bait, not a hit |
 | `curl -i https://example.com/old-backups/` | A `404` | `robots` |
 | `curl https://example.com/backups/` | A directory listing | `mazeentry` |
 | `curl https://example.com/backups/db/` | A listing of two archives | `maze` |
@@ -442,12 +472,13 @@ RemotePower reports an address at once only when the Worker banned it, and this 
 
 | You see | Why | What to do |
 |---|---|---|
-| `robots.txt` shows only the decoy lines | Your site has no `robots.txt`, or answered with an error | Expected. The Worker sends the decoys alone. |
+| `robots.txt` shows only the decoy lines | Your site has no `robots.txt`: it answered `404` or `410` | Expected. The Worker sends the decoys alone. |
+| `robots.txt` answers with an error or a redirect | Your site answered that way, and the Worker passes on any answer that is not a file. If it cannot reach your site at all, it answers `503` | Expected. Crawlers follow a redirect, and a `5xx` keeps them out until your site answers, as it would without the Worker. |
 | `robots.txt` is unchanged | The route for `/robots.txt` is missing | Add the route and deploy again. |
 | The password is used and the line says `login` | `CANARY_PASSWORD` is empty or under 12 characters, the request states no length or more than 4 KB, or the password differs | Check the variable, then send the password as `pwd=...` in a short `POST`. |
 | `.env` has no `ADMIN_PASSWORD` line | `CANARY_PASSWORD` is empty or under 12 characters | Set it and deploy again. |
-| Nothing at the decoy host | The Custom Domain was refused, or `DECOY_HOSTS` does not hold the name | Read what `npx wrangler deploy` said, and compare the two names. |
-| The decoy host shows your own site | The name is not in `DECOY_HOSTS` | Put it there and deploy again. |
+| The decoy host name does not resolve | The Custom Domain was not created. Cloudflare will not create one on a name that already has a CNAME record | Read what `npx wrangler deploy` said, and pick a name that does not exist. |
+| The decoy host shows an error page, or the log says `bait` or `login` instead of `decoy` | The name is not in `DECOY_HOSTS`, or is spelled differently there. The Worker then treats the visit as one to your site, and a decoy host has no site behind it | Put the name in `DECOY_HOSTS` exactly as in its route, and deploy again. |
 | A WordPress path answers `404` from your own site | Its route is off | Remove the `#` from the route, only if your site is not WordPress. |
 
 ## Go back to the first script

@@ -78,6 +78,7 @@
 - [Threat intel edge sources (Cloudflare, honeypot)](edge-sources)
 - [Honeypot Worker (build one on Cloudflare)](honeypot-worker)
 - [More honeypot traps (robots.txt, fake directory, decoy hosts)](honeypot-traps)
+- [Firewall sources (OPNsense, MikroTik)](firewall-sources)
 - [Compliance & controls](compliance)
 - [PII scan](pii-scan)
 - [Secrets scan & canaries](secret-scan)
@@ -101,6 +102,7 @@
 - [Backups & DR](backups)
 - [MCP server](mcp)
 - [Webhooks](webhooks)
+- [Inbound tokens](inbound-tokens)
 - [Terraform / IaC](terraform-api)
 - [AI assistant](ai)
 - [Governed AI executor](ai-executor)
@@ -156,7 +158,7 @@
 - [Release checklist](release-checklist)
 
 **Release notes**
+- [v7.4.0](v7.4.0)
 - [v7.3.0](v7.3.0)
 - [v7.2.0](v7.2.0)
-- [v7.1.0](v7.1.0)
 - [Update history](update-history)

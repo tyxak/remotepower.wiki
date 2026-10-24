@@ -24,7 +24,7 @@ through the audited [command pipeline](agent-commands).
 
 ## Guardrails
 
-- Queued upgrades **respect [maintenance windows](maintenance) and device
+- Queued upgrades **respect [maintenance windows](maintenance) and host
   quarantine** — a quarantined or out-of-window host is skipped, not forced.
 - Upgrades ride the same per-host permission and 4-eyes controls as a manual
   patch from the [Patch Report](patches).

@@ -1,6 +1,6 @@
 # TLS for RemotePower — real certs, and the self-signed CA path
 
-RemotePower requires HTTPS to enrol a real agent: the device token and command
+RemotePower requires HTTPS to enrol a real agent: the host token and command
 output must never travel in cleartext, and all three agents enforce a TLS 1.2
 floor and full certificate verification. This page covers how to get a cert onto
 the server and trusted by the agents.
@@ -28,7 +28,7 @@ the **CA**, so you can renew the server cert later without touching any client.
 ### 0. …or generate it from the web UI
 
 **Settings → Security → Self-signed certificate** does the same thing without a
-shell: enter the hostname(s)/IP(s), click **Generate certificate**, and it writes
+shell: enter the hostnames and IPs, click **Generate certificate**, and it writes
 the CA + server cert into the data directory's `tls/` folder and shows the CA
 fingerprint + the agent-enrolment command. It's admin-only and audited, runs in
 Python (no root, no `openssl` needed), and re-generating reuses the CA. You still

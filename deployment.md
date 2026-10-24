@@ -52,7 +52,7 @@ need it. Start at the top; most installs only need the first two rows.
 | **Persistent WSGI tier** | `server/conf/remotepower-wsgi.service` | default-on via `install-server.sh` — a pre-warmed gunicorn app server (the only server since v6.1.0) — see [wsgi](wsgi) |
 | **Out-of-band scheduler** | `server/conf/remotepower-scheduler.service` | default-on via `install-server.sh` — runs the maintenance cadence off the request path / leader-elected for multi-node — see [scaling](scaling) |
 | **Agent push daemon** | `server/conf/remotepower-push.service` | default-on via `install-server.sh` (`--no-push` opts out) — idle until you enable the channel in Settings — see [push](push) |
-| **SSH gateway** | `install-server.sh --with-sshgw`, `packaging/install-sshgw.sh`, or `RP_WITH_SSHGW=1` in Docker | reach servers with plain `ssh` through one port, no inbound port on any server — off by default — see [sshgw](sshgw) |
+| **SSH Gateway** | `install-server.sh --with-sshgw`, `packaging/install-sshgw.sh`, or `RP_WITH_SSHGW=1` in Docker | reach servers with plain `ssh` through one port, no inbound port on any server — off by default — see [sshgw](sshgw) |
 | **Syslog receiver** | `install-server.sh --with-syslogd` | agentless syslog from switches/firewalls/appliances — see [syslog](syslog) |
 | **Flow receiver** | `install-server.sh --with-flowd` | agentless NetFlow/IPFIX/sFlow — see [flow](flow) |
 | **KMIP key server** | `install-server.sh --with-kmip` | hold Synology / TrueNAS / vSphere encryption keys off the appliance — see [kmip](kmip) |
@@ -85,7 +85,7 @@ sudo bash client/install-macos.sh https://remote.example.com 123456
 ```
 
 Each enrolls with a 6-digit **PIN** (or an enrollment token) from
-**Devices → + Add device**, then runs supervised (systemd / launchd / a **Windows
+**Hosts → + Add host**, then runs supervised (systemd / launchd / a **Windows
 service** — scheduled-task fallback; see [windows-client](windows-client))
 and appears in the dashboard within ~60 s. Agents verify the server's
 TLS cert; for an **internal CA**, set `RP_CA_BUNDLE=/path/to/ca.crt` in the
@@ -150,25 +150,25 @@ Postgres** — the app is stateless, so any node serves any request:
 Both are **config switches, applied live — there is no migration script to run.**
 
 - **App-layer tenancy** — *Settings → Security → Multi-tenancy* (`tenancy_enforced`,
-  default off). Assign users and devices to a tenant; tenant admins are confined to
-  their own devices, while an admin in the **default** tenant is the cross-tenant
+  default off). Assign users and hosts to a tenant; tenant admins are confined to
+  their own hosts, while an admin in the **default** tenant is the cross-tenant
   superadmin. Toggling it on takes effect immediately; existing data stays in the
   `default` tenant until reassigned.
 - **Postgres row-level security** — the deeper, DB-enforced layer beneath it
   (`tenancy_rls`, default off; **Postgres backend only**). When enabled the app adds
   a `tenant_id` column to **four** tables — `devices` and the three that derive from
   it (`entity`, `listrow`, `metric_samples`) — a trigger to keep each in sync with
-  its device's tenant, and a `FORCE ROW LEVEL SECURITY` policy keyed on a per-request
+  its host's tenant, and a `FORCE ROW LEVEL SECURITY` policy keyed on a per-request
   `app.rp_tenant` GUC — all **idempotently and at runtime** on the first request after
   you flip the switch (no downtime, no `ALTER` by hand). It fails *closed* (an unset
-  GUC matches no rows). A row with no owning device — a fleet-level alert, an
+  GUC matches no rows). A row with no owning host — a fleet-level alert, an
   instance-wide setting — is tagged `__shared__` and stays visible to every tenant,
-  and moving a device to a different tenant cascades to its derived rows rather than
+  and moving a host to a different tenant cascades to its derived rows rather than
   stranding them. This is defense-in-depth: even a bug in the app-layer scope would
   not leak another tenant's rows.
 
   What RLS does **not** cover: the singleton stores (tickets, CMDB, billing), which
-  are one document for the whole deployment rather than per-device rows. `GET
+  are one document for the whole deployment rather than per-host rows. `GET
   /api/tenancy/readiness` reports exactly which stores are isolated at which layer,
   so you can see this before relying on it rather than discovering it later.
 
@@ -194,7 +194,7 @@ never touched by the deploy script. Two recovery situations to know:
   server` on every request (nginx error log). The data the newer version
   wrote is preserved but invisible — either re-deploy the newer version or
   restore the matching data backup.
-- **Corrupt SQLite store.** The `/api/diagnostics` bundle (Server status →
+- **Corrupt SQLite store.** The `/api/diagnostics` bundle (Server Status →
   Diagnostics) includes a `database.quick_check` field — anything but `ok`
   means corruption. Recovery, in order of preference: (1) restore the data
   dir from backup (`tar` of `/var/lib/remotepower/`), (2) salvage with
@@ -203,7 +203,7 @@ never touched by the deploy script. Two recovery situations to know:
   `tools/migrate_storage.py`. Take a copy of the broken file before any of
   these.
 
-Plain-files backup of everything (config, users, devices, history):
+Plain-files backup of everything (config, users, hosts, history):
 
 ```bash
 tar -czf remotepower-backup-$(date +%F).tar.gz /var/lib/remotepower/
