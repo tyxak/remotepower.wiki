@@ -64,6 +64,15 @@ per-severity tally, `total` the number of items after scoping.
 
 ## How an item relates to alerts, mutes and health
 
+The same trouble can also sit in Alerts and Checks. [Problems](problems) joins the three into one list, each
+problem once, and says whether the host still reports a problem you resolved.
+
+An item whose host has alerts for the same kind of problem says so beside its summary: **Alert open**, **Alert
+resolved, still failing** when someone closed the alert and the host still reports the problem, or **Alert resolved,
+waiting for the host** until the host has reported since. A bar above the table links the four pages. The API adds
+this as `problem` on each item of `GET /api/attention?problems=1`; without the parameter nothing is built, so the
+dashboard card costs what it did.
+
 An item is `{severity, kind, device, device_id, summary}` plus a stable
 `_ignore_key`, and `mitigation_kind` / `mitigation_target` when a mitigation
 playbook exists for that kind.
@@ -118,8 +127,10 @@ active. Anything else in `fleet_events` is past-tense only.
 | `brute_force` | active state in `brute_force.json` | critical |
 | `snapshot` | snapshot age > threshold | warning |
 | `backup` | backup state stale | critical |
-| `disk` | metric overrides per mount | warning / critical |
+| `disk` | a mount is over its fill line, or a disk stays busier than its line | warning / critical |
+| `cpu` | the load average per core, or the share of the CPU time spent waiting for storage (I/O wait) or taken by the hypervisor (steal), is over its line | warning / critical |
 | `tls` | TLS expiry watchlist | warning / critical |
+| `cert_files` | the certificate files a host's services read: one item per host, critical when a file has expired, a warning when one expires inside the window *(7.5.0)* | warning / critical |
 | `reboot` | `/run/reboot-required` exists in sysinfo | warning |
 | `agent_version` | agent version ≠ server version | info |
 | `service_down` | systemd unit in `services.json` not active | warning / critical |
@@ -142,6 +153,10 @@ active. Anything else in `fleet_events` is past-tense only.
 | `after_hours` | events fired outside configured business hours (fleet-level) | warning |
 | `cred_rotation` | a vault credential is older than its rotation policy | info |
 | `apikey_rotation_due` | an API key is older than its `rotate_after_days` | info |
+
+Memory use and swap use over their lines raise items of kind `memory` and `swap`, with the same
+severities as `cpu`. They come from the same per-host metric lines, so a host's own Metric thresholds
+apply to them.
 
 ## Adding new kinds
 
@@ -177,3 +192,7 @@ The decorator step at the end of `_compute_attention` automatically:
 These conditions previously fired webhooks (so Recent Activity showed them on
 the transition) but never produced an NA item — meaning a service that was
 already down when the operator opened the dashboard was effectively invisible.
+
+## With multi-tenancy
+
+The suppression rules hide whole kinds of item for the fleet, a group, a tag or a host, so they belong to the organisation that runs the installation. With tenant isolation on, only users of the default tenant can read them and only the platform operator can add or remove one. A tenant sees the items that name its own hosts.

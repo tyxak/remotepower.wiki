@@ -1,7 +1,5 @@
 # TLS / DNS expiry monitor
 
-*Introduced in v1.11.0.*
-
 A lightweight watchlist of `(hostname, port)` pairs the server probes
 periodically. Each probe records cert expiry, issuer, subject, SAN
 list, DNS A/AAAA records, and any errors at the DNS / TLS / verify
@@ -215,6 +213,10 @@ The script exits 0 on success or partial failure — it logs issues
 to stderr but doesn't fail the cron job. Check the journal
 (`journalctl -u remotepower-tls-check`) for output.
 
+The runner uses fixed thresholds for its `tls_expiry` events: a warning at 30 days
+and critical at 7. It does not read the per-target days from the watchlist, which
+only the built-in schedule honours.
+
 ---
 
 ## Internal vs. external probing
@@ -225,20 +227,43 @@ cloud-hosted services, anything visible to the RemotePower box.
 
 For internal-only certs (a `.lan` host on a different subnet, an
 IPMI cert on a management VLAN the server can't reach), the probe
-will fail with a connect error. There's no agent-based probe in
-v1.11.0; the workaround is either:
+will fail with a connect error. There is no agent-based probe, so the workaround is
+one of these:
 
 - Make the host reachable from the RemotePower server (VLAN
   routing, jump host, whatever)
 - Put a separate RemotePower instance on the internal network and
   query its `/api/tls/targets` endpoint from your monitoring
-- Run the probe script on a different machine that does have
-  network access (it's portable — just needs `tls_targets.json`
-  in `RP_DATA_DIR` on whichever box runs it)
+- Run the legacy `remotepower-tls-check` runner on a different machine that
+  does have network access. It reads the watchlist through the server's own
+  storage code, so that machine needs the RemotePower `cgi-bin` directory and
+  a copy of the watchlist (a `tls_targets.json` in its `RP_DATA_DIR` on the JSON
+  backend)
 
-A "designated probe agent" feature, where one chosen agent does
-the TLS probes for an internal subnet, was discussed for v1.11.0
-and deferred. May come back if there's demand.
+---
+
+## Certificate files on your hosts
+
+The TLS monitor probes endpoints from the server. The agent on a Linux host also reads the certificate files its own services use
+(`/etc/letsencrypt/live/*`, `/etc/nginx/ssl`, `/etc/apache2/ssl`, `/etc/ssl/*.crt`) and reports their expiry. The system CA bundle is
+never read, and the server drops it again if an older agent sends it. The Hosts drawer lists the files.
+
+One setting, **Certificate file expiry** (Settings → Security, on by default), and one window, **Cert-file expiring (days)** under
+Settings → Alert parameters (21 days by default), decide everything below:
+
+- **Alert** — *A local certificate file is expiring soon*, one per host, naming the soonest file. It clears when the file is renewed.
+- **Checks** — a *Certificate files* row: critical when a file has expired, a warning when one expires inside the window, green
+  otherwise. A host that reported no files shows no row.
+- **Needs attention** — one item per host with a lapsed or expiring file. You can mute it with the alert's mute.
+- **Risk** — an expired file scores per file, capped, with the paths in the detail. A file that is only expiring soon is the alert's
+  business and does not score.
+- **Compliance** — the TLS control lists `host:path` for each file inside the report's own window (Settings → Alert parameters →
+  *Compliance TLS expiring (days)*), and marks the ones that have already expired. A host that reported a file counts as assessed.
+- **Security Advisory** — *certificate files expired* (high) and *certificate files expiring* (medium, high at three days or fewer),
+  per host. A file on disk does not prove a service presents it, so the wording says "if a service still reads it".
+- **Dashboard** — the *Expiring certificates* widget looks 30 days ahead and shows the six soonest, for the hosts you can see.
+
+Turn the setting off and all of these go quiet together *(7.5.0; before this the alert was the only reader)*.
 
 ---
 
@@ -272,3 +297,7 @@ ago.)
 now" takes longer than the app server's request timeout (`proxy_read_timeout`,
 typically 30-130s depending on the route). Either trigger the cron
 script directly via SSH, or split the watchlist and run partial scans.
+
+## With multi-tenancy
+
+The monitored endpoints belong to the organisation that runs the installation. With tenant isolation on, only users of the default tenant can read them, and only the platform operator can change them or replace the server's own certificate.

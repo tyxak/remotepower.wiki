@@ -14,20 +14,39 @@ The legacy single `webhook_url` field is still honoured — operators with one D
 |---|---|---|
 | `discord` | `discord.com`, `discordapp.com` | Embed with severity colour, footer "RemotePower vX.Y.Z" |
 | `slack` | `hooks.slack.com` | Plain markdown text with bold title |
+| `mattermost` | `*.cloud.mattermost.com` | Incoming webhook: a bold first line and an attachment whose bar takes the event's colour (red for a failure, green for a recovery) *(7.4.9)* |
+| `rocketchat` | `*.rocket.chat` | Incoming webhook: a bold title and a coloured attachment with the message *(7.4.9)* |
+| `googlechat` | `chat.googleapis.com` | A Google Chat space webhook: one text message with a bold title, cut at 4,000 characters *(7.4.9)* |
+| `gotify` | explicit | `POST /message?token=<app token>` with title, message and priority. RemotePower's normal, high and urgent go out as Gotify 5, 8 and 10, so an urgent alert rings *(7.4.9)* |
 | `pushover` | `api.pushover.net` | Form-encoded with `token`, `user`, `title`, `message`, `priority` |
 | `teams` | `outlook.office.com`, `webhook.office.com` | MessageCard schema with theme colour |
-| `ntfy` | `ntfy.sh` | Plain-text body + `Title`/`Priority`/`Tags` headers |
+| `ntfy` | `ntfy.sh` | Plain-text body + `Title`/`Priority`/`Tags` headers. Normal, high and urgent alerts go out as ntfy priority 3, 4 and 5 *(before 7.4.9 every alert went out as 3)* |
 | `github` | `api.github.com` | Opens a GitHub issue (PAT in the destination's credential field) |
-| `pagerduty` | `events.pagerduty.com` | Events API v2 — triggers an incident; recover events auto-resolve it (v3.4.1) |
-| `opsgenie` | `opsgenie.com` | Alerts API v2 — P1–P4 by severity (v3.4.1) |
-| `jira` | explicit | Opens a Jira issue via `POST /rest/api/2/issue` — HTTP Basic auth (account email + API token), with a project key and issue type. Fires on alert ACK (v5.0.0) |
-| `servicenow` | explicit | Opens a ServiceNow incident via `POST /api/now/table/incident` — HTTP Basic auth. Fires on alert ACK (v5.0.0) |
-| `zendesk` | explicit | Opens a Zendesk ticket via `POST /api/v2/tickets.json` — email/token Basic auth. Fires on alert ACK (v5.0.0) |
+| `pagerduty` | `events.pagerduty.com` | Events API v2 — triggers an incident; recover events auto-resolve it |
+| `opsgenie` | `opsgenie.com` | Alerts API v2 — P1–P4 by severity |
+| `jira` | explicit | Opens a Jira issue via `POST /rest/api/2/issue` — HTTP Basic auth (account email + API token), with a project key and issue type. Fires on alert ACK |
+| `servicenow` | explicit | Opens a ServiceNow incident via `POST /api/now/table/incident` — HTTP Basic auth. Fires on alert ACK |
+| `zendesk` | explicit | Opens a Zendesk ticket via `POST /api/v2/tickets.json` — email/token Basic auth. Fires on alert ACK |
 | `telegram` | `api.telegram.org` | Telegram Bot API — `POST /bot<token>/sendMessage` (bot token + chat id on the destination) |
 | `matrix` | explicit (`/_matrix/…`) | Matrix Client-Server API — posts the alert into a room (homeserver + access token + room id) |
 | `generic` | Anything else | JSON `{event, ts, title, message, priority,...payload}` + `X-Title`/`X-Priority`/`X-Tags` headers |
 
 Format auto-detect runs only on the legacy `webhook_url`. Entries in the new array carry an explicit `format` field — change it in the UI dropdown.
+
+## What a host can write into an alert
+
+An alert is made of what your hosts report: a host's name, a container, a service, a line of a log. Whoever controls a host chooses those words. RemotePower makes sure they ping nobody and hide no link.
+
+| Format | What is done |
+|---|---|
+| `slack` | `&`, `<` and `>` are escaped, which Slack asks every sender to do. A host named `<!channel>` is shown as `<!channel>` and does not notify the channel. |
+| `discord` | The message says that no mention may ring, so `@everyone` stays text. A Markdown link is shown as the text it was written as. |
+| `matrix` | The message says that it mentions nobody. |
+| `mattermost`, `rocketchat`, `telegram`, `github` | An `@` that opens a word gets an invisible space after it, so `@channel` is text. An address such as `ops@example.org` is left as it is. |
+| `mattermost`, `rocketchat`, `github`, `teams` | A Markdown link is shown as the text it was written as. |
+| `googlechat`, `teams`, `github` | A `<` gets an invisible space after it, so `<users/all>` and `<address|label>` are text. |
+
+The `generic` format sends the words as they are, in a JSON body for a program. What a name means is for your receiver to decide. The ticket formats (Jira, ServiceNow, Zendesk) and the push formats (ntfy, Gotify, Pushover) send them as they are too, since nothing in them rings a room.
 
 ## On-call vs. ticketing
 
@@ -39,7 +58,7 @@ These are two different jobs — use the right tool for each:
   native `jira` / `servicenow` / `zendesk` formats, or the zero-code email path
   below.
 
-### Native ITSM tickets on acknowledge (v5.0.0)
+### Native ITSM tickets on acknowledge
 
 The `jira`, `servicenow` and `zendesk` formats open a ticket in your ITSM tool
 over its REST API (HTTP Basic auth over HTTPS). Wire one up in **Settings →
@@ -179,14 +198,14 @@ Migrating a single legacy URL to the new array:
 | GET  | `/api/config` | Returns `webhook_urls` with Pushover creds redacted, `pushover_token_set` / `pushover_user_set` flags |
 | POST | `/api/config` | Accepts `webhook_urls` array; empty pushover_token/pushover_user fields preserve existing values |
 | POST | `/api/webhook/test` | Body `{}` → fan out to all enabled destinations. Body `{id: "wh_xxx"}` → fire only to that one (uses a synthetic config without touching persisted state) |
-| GET    | `/api/webhook/dlq` | List the dead-letter queue (failed deliveries) — admin (v5.0.0) |
-| POST   | `/api/webhook/dlq/retry` | Re-dispatch one entry (`{id}`) or all (`{all: true}`) — admin (v5.0.0) |
-| DELETE | `/api/webhook/dlq` | Clear the dead-letter queue — admin (v5.0.0) |
-| POST   | `/api/webhook/replay` | Replay past fleet events to a destination — admin (v5.0.0) |
+| GET    | `/api/webhook/dlq` | List the dead-letter queue (failed deliveries) — admin |
+| POST   | `/api/webhook/dlq/retry` | Re-dispatch one entry (`{id}`) or all (`{all: true}`) — admin |
+| DELETE | `/api/webhook/dlq` | Clear the dead-letter queue — admin |
+| POST   | `/api/webhook/replay` | Replay past fleet events to a destination — admin |
 
 Max 20 destinations. URL must be http or https. Format must be one of those listed above (anything else returns 400).
 
-## Dead-letter queue & replay (v5.0.0)
+## Dead-letter queue & replay
 
 A delivery that fails permanently (after retries) is parked in a **dead-letter
 queue** (`webhook_dlq.json`, capped at the most recent entries) so it isn't lost

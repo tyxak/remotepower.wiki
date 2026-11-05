@@ -1,7 +1,5 @@
 # Racks & IPAM
 
-*Racks and IPAM introduced in v6.0.0; duplicate-MAC detection added in v6.1.2.*
-
 Two related inventory features, both living on the **Sites & teams** page
 (sidebar → Sites):
 
@@ -54,8 +52,8 @@ Click **Elevation** on a rack row. `GET /api/racks/{id}/elevation` returns the
 model the UI draws: the rack's height, every placed asset
 (`{device_id, name, rack_unit, rack_height_u, top_u, conflict}`, sorted
 top-down) and a `conflicts` list of rack units where two assets' U spans
-overlap. Overlapping assets are flagged in red with a "⚠ Overlapping units"
-banner — the classic "two people racked something in U12 on paper" mistake.
+overlap. Overlapping assets are flagged in red with an "Overlapping units"
+banner that lists the units — the classic "two people racked something in U12 on paper" mistake.
 
 ---
 
@@ -63,7 +61,7 @@ banner — the classic "two people racked something in U12 on paper" mistake.
 
 ### Defining a subnet
 
-**Sites & teams → IP address management → New subnet.** A subnet is
+**Sites & teams → Racks tab → IP address management → New subnet.** A subnet is
 `{cidr, site, vlan, notes}`:
 
 - **CIDR** — required, any valid IPv4/IPv6 network (normalised on save, so
@@ -164,3 +162,7 @@ Rack and subnet writes are audit-logged (`rack_create` / `rack_update` /
 Implementation: `server/cgi-bin/rack_ipam_handlers.py` (handlers + the
 conflict sweep), placement fields in `server/cgi-bin/cmdb_handlers.py`, UI in
 `app.js` (`loadRacks` / `loadIpam` and friends) on the Sites & teams page.
+
+## With multi-tenancy
+
+The address plan, the racks and the site reports belong to the organisation that runs the installation. With tenant isolation on, only users of the default tenant can read or change them.

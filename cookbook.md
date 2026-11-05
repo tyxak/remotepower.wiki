@@ -26,11 +26,11 @@ Each recipe is self-contained and links to the reference guide for the detail.
    wget -qO- "https://your-server/install?t=<token>" | sudo sh
    ```
    The host appears by hostname within ~60 s.
-2. **Confirm it's reporting.** Open the host drawer → **System info**: CPU,
+2. **Confirm it's reporting.** Open the host drawer → **Audit** → **System info**: CPU,
    memory, disk, kernel, top processes. If it's a container host, the
    **Containers** section lists them.
-3. **Set thresholds (optional).** Host drawer → **Settings** → metric warn/crit
-   percentages. Fleet-wide defaults live in **Settings → Alert parameters**.
+3. **Set thresholds (optional).** Host drawer → **Actions & settings** → **Metric
+   thresholds** (warn and critical percentages). Fleet-wide defaults live in **Settings → Alert parameters**.
 4. **Add it to a group/site.** Host drawer → tags/group/site — this is what
    scopes reports, SLAs and maintenance windows later.
 
@@ -38,10 +38,10 @@ Reference: [agentless-devices](agentless-devices), [fleet-management](fleet-mana
 
 ## Watch a service and get paged when it dies
 
-1. **Add the unit to the watch list.** Host drawer → **Services** → add the
-   systemd unit (e.g. `nginx.service`). Or set a fleet default under
-   **Monitoring → Service baselines** so every matching host watches it with no
-   per-host editing.
+1. **Add the unit to the watch list.** Host drawer → **Actions & settings** →
+   **Watched services** → add the systemd unit (e.g. `nginx.service`). Or set a
+   fleet default under **Monitoring → Services → Service baselines** so every
+   matching host watches it with no per-host editing.
 2. **A stop fires `service_down`** — it lands in the Alerts inbox and routes to
    your channels. When it comes back, `service_up` auto-resolves it.
 3. **Wire a channel** if you haven't: **Settings → Notifications** → add a webhook
@@ -55,8 +55,8 @@ Reference: [monitors](monitors), [mitigation](mitigation).
 
 The rule: **3** copies, on **2** different media/targets, **1** off-site.
 
-1. **Tell RemotePower which paths to watch.** **Settings → Advanced → Backup
-   monitors** → add each backup destination path + a max-age threshold. The agent
+1. **Tell RemotePower which paths to watch.** **Settings → Alerting → Backup file
+   monitoring** → add each backup destination path + a max-age threshold. The agent
    reports each path's freshness every heartbeat.
 2. **Enable integrity verification** per monitor (v4.10.0) so a *present* backup
    is also proven *restorable*, not just fresh.
@@ -79,14 +79,16 @@ Noise is the #1 reason people stop reading alerts. Tune it:
    per-channel toggles (inbox / activity feed / webhook / needs-attention). Turn
    webhook/push off for chatty kinds (new ports, GitHub issues) and keep them for
    outages.
-3. **Set per-severity escalation.** **Settings → Notifications → Escalation** —
-   only page after N minutes unacknowledged, per severity.
+3. **Set up escalation.** **Settings → Alerting → On-call & escalation** — pick the
+   severities and the tiers in minutes (for example 15, 60, 240). An alert nobody
+   acknowledged is sent again through its channels at each tier.
 4. **Suppress during known work.** Create a **maintenance window** (below) so
    expected churn doesn't alert at all. A window can cover a host, a group, a
    **site**, a **tag**, a smart group, or the whole fleet — so "all of this
    customer's hosts on Saturday" is one window, not one per host.
 
-Reference: [alert-tuning](alert-tuning), [automations](automations).
+Reference: [alert-tuning](alert-tuning), [automations](automations),
+[oncall](oncall).
 
 ## Monitor a Proxmox node and its guests
 
@@ -106,8 +108,9 @@ Reference: [integrations](integrations), [virtualization](virtualization).
 For switches, APs, printers, IPMI/BMC cards, NAS boxes — anything that can't run
 the agent.
 
-1. **Add the host** with its IP (Hosts → add, or import from a network scan).
-2. **Enable SNMP.** Host drawer → **Settings → SNMP polling** → tick enable.
+1. **Add the host** with its IP (**Hosts → + Agentless host**, or **Add as host** from
+   the network discovery list on the Network page).
+2. **Enable SNMP.** Host drawer → **Actions & settings → SNMP polling** → tick enable.
    - **SNMPv2c:** enter the community string.
    - **SNMPv3:** pick the version, set the user, auth protocol + password
      (MD5/SHA-1/SHA-2) and optional AES privacy. Passwords are write-only.
@@ -115,7 +118,7 @@ the agent.
    CPU/storage tables, and vendor health (Mikrotik/Synology). Failures raise
    `snmp_unreachable`.
 
-Reference: (SNMP section in) [features](features).
+Reference: [agentless-devices](agentless-devices#reachability-and-health).
 
 ## Onboard a segmented site with a satellite
 

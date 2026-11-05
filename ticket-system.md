@@ -50,7 +50,7 @@ alert is resolved for you** — the loop closes without a second click.
 - **Take ownership** assigns the ticket to you and stamps it with your team.
 - **Assign to group** hands a ticket to a team's queue: it clears the assignee and
   moves the ticket to *Pending internal*, ready for whoever picks it up next.
-- Set your own team under **Profile → Team**. Everyone who types the same team name
+- Set your own team under **My Account → Team**. Everyone who types the same team name
   is on that team, which powers the **My team's open tickets** view.
 
 The Tickets page is organised into four tables — **New** (untriaged), **My open
@@ -61,7 +61,7 @@ subject, host, group and assignee.
 ## SLA targets
 
 Each priority has a **response-time target** in hours, configurable under
-**Settings → Advanced → Tickets → Ticket SLA targets** (defaults: P1 = 1h,
+**Settings → Tickets → Ticket SLA targets** (defaults: P1 = 1h,
 P2 = 4h, P3 = 24h, P4 = 72h). Open tickets show the time remaining, and a red
 **overdue** badge once they pass their target, so breaches are obvious at a glance.
 
@@ -71,8 +71,8 @@ By default SLA targets count wall-clock hours (24/7). Turn on **Settings →
 Tickets → Business hours** to count them in **business time only** — the SLA
 clock pauses overnight, on weekends, and on configured holidays, so a P3 with a
 "24 business hours" target opened Friday afternoon isn't breached over the
-weekend. Configure a UTC offset, one open window per weekday (blank = closed),
-and a holiday list. When enabled, the computed due date and breach flag come
+weekend. Configure a UTC offset, the hours of each weekday (up to six ranges a
+day, so a lunch break is two; a day with none is closed), and a holiday list. When enabled, the computed due date and breach flag come
 from the server so the ticket list and detail agree; leaving it off preserves
 the exact previous wall-clock behaviour.
 
@@ -89,9 +89,9 @@ The ticket system can send and receive email through your existing mail server.
 
 - **Outbound** uses your configured SMTP (Settings → Notifications). The **Send
   email** button on a ticket emails the contact and logs the message on the ticket.
-  Your personal **HTML signature** (Profile → Email signature) is appended as a
+  Your personal **HTML signature** (My Account → Profile → Email signature) is appended as a
   rich part, with a plain-text fallback.
-- **Inbound** uses a dedicated IMAP mailbox (Settings → Advanced → Tickets). The
+- **Inbound** uses a dedicated IMAP mailbox (Settings → Tickets). The
   poller threads each reply onto its ticket by the `#RP` number in the subject, or
   opens a new ticket when there's no match. Auto-replies, bulk mail and the
   system's own outgoing messages are skipped, so nothing loops.
@@ -149,5 +149,9 @@ Everything here stays on your server. Ticket contents, email and contacts live i
 your data directory with the rest of RemotePower's state — there is no external
 helpdesk service involved.
 
+## With multi-tenancy
+
+A ticket belongs to the tenant of the host it is about. A ticket that names no host belongs to the tenant of the account that opened it. With tenant isolation on, every list, search, edit, attachment and e-mail thread shows a user only their own tenant's tickets, and a ticket can only name hosts the user can see. Hours logged on a ticket are part of time tracking, which stays with the operator's organisation.
+
 See also: [Internal contact directory](contacts) · [Webhooks & ITSM](webhooks)
-· [Alerts & notifications](features).
+· [Alerts & notifications](alerts).

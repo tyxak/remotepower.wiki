@@ -24,7 +24,7 @@ Many of these controls are **opt-in** — see the linked feature docs and
 | Service accounts — API keys hashed at rest, per-key host **scope**, source-IP allowlist, rate limit, expiry | CC6.1 | A.5.16, A.8.2 |
 | Privileged access — two-person break-glass credential reveal (audited) | CC6.1 | A.8.2, A.8.18 |
 | Remote administrative access — the compliance report attests resolved **sshd** posture per host — a root **password**, password authentication or empty passwords fail. `PermitRootLogin prohibit-password` (root by key, and Debian's default) is reported as a note on the pass rather than a failure, because a control that fires on every stock Debian host gets ignored. Mapped to PCI 2.2.7, SOC 2 CC6.1 and Essential Eight E8-5; hosts that do not report sshd are `not assessed`, never `pass` *(v7.0.0)* | CC6.1, CC6.6 | A.5.15, A.8.2, A.8.5 |
-| governance switches step-up gated — changing four-eyes approval, MFA-required roles, the WORM sink, audit retention/forwarding, the IP allowlist, SSO-only, tenancy or read-only mode requires the admin to re-verify their password/TOTP, and is audit-logged by name *(v6.4.2)* | CC6.1, CC8.1 | A.5.15, A.8.2, A.8.15 |
+| governance switches step-up gated — changing four-eyes approval, MFA-required roles, the WORM sink, audit retention/forwarding, the IP allowlist, SSO-only, tenancy or a litigation hold requires the admin to re-verify their password/TOTP, and is audit-logged by name; restoring a configuration revision that changes one of them, or restoring a backup, asks the same *(v6.4.2, restores 7.5.0)* | CC6.1, CC8.1 | A.5.15, A.8.2, A.8.15 |
 
 ## Cryptography & data protection
 
@@ -109,8 +109,8 @@ as your audit artifacts.
 **Encryption at rest of the control-plane host itself** (A.8.24 / CC6.7) is yours
 too: RemotePower encrypts the CMDB vault and — with `RP_CONFIG_KEY` — config
 secrets, but host tokens, API-key hashes and DR backups live in `RP_DATA_DIR` on
-whatever volume you gave it. **Settings → Security posture** grades that volume
-(v7.0.0) so the gap is visible rather than assumed; inside a container it reports
+whatever volume you gave it. The **Security posture** card on the Audit page grades that
+volume (v7.0.0) so the gap is visible rather than assumed; inside a container it reports
 "cannot be determined", which is an instruction to check the host, not a pass.
 
 Three of those responsibilities are procedures rather than settings, and each now
@@ -150,6 +150,38 @@ an alert path for several releases and reached the checklist nowhere:
 | The privileged-command (sudo) trail | Logging of privileged actions — PCI 10.2.1.2, SOC 2 CC6.3, E8-5c |
 | The regulated-data inventory | Data minimisation — PCI 3.2.1, SOC 2 C1.1, SMB1001 S-data |
 | DMARC / SPF / DKIM posture | Anti-phishing — PCI 5.4.1, SMB1001 S-email |
+
+**v7.5.0 reads the account inventory.** The administrative-privilege control (PCI DSS 7, SOC 2, Essential Eight E8-5, SMB1001 S-access)
+used to attest only that no privileged-group change was seen. It now also fails for a host with a login account that has no
+password, or a UID 0 account besides root, and names the host (the account names stay on the Checks page). It needs the agent to
+run as root, since the answer is in `/etc/shadow`; a host whose agent does not is not counted.
+
+**v7.5.0 reads what is behind on patching, not only how much.** The patch control (PCI DSS 6.3.3, SOC 2 CC6.7, Essential Eight
+E8-2, SMB1001 S-patch) used to compare the total number of pending updates with one threshold, so a host with 30 security updates
+waiting passed. It now also fails for a host that **does not patch itself** and has **ten or more security updates** waiting (the
+count your distribution flags as security fixes), and for a host in breach of **your own patch SLA** (the **Patch SLA** card on the Patches page). A host
+that patches itself is not an offender for the updates that are about to apply, a few waiting is a normal cycle, and a host that
+reports no security count (Windows, a package manager that does not flag them) is not counted as zero. The reboot control (SOC 2
+CC7.4, E8-6b) lists a host with a newer kernel installed and not running, which has no `/run/reboot-required` to say so. These
+turn some existing passes into fails, which is the point; the evidence names the hosts.
+
+**v7.5.0 reads the backup checks, too.** The backup control (SOC 2 A1.2, E8-8, HIPAA 164.308(a)(7)(ii)(A)) used to look at
+freshness only, so a backup that was a day old and corrupt passed. It now also fails for a backup whose integrity check or restore
+drill is failing, the same statuses that raise the *backup verify failed* and *restore drill failed* alerts. A check that never ran is
+not a failure.
+
+**v7.5.0 reads the certificate files hosts report.** The TLS control used to look at the endpoints the TLS monitor probes and nothing
+else, so an expired `/etc/nginx/ssl/site.pem` raised one alert and never reached the report. It now also lists each certificate file
+that has expired or expires inside the report's window (**Compliance TLS expiring (days)**), as `host:path`, and a host that reported
+a file counts as assessed. With neither a monitored endpoint nor a reporting host the control reads **Not assessed**. The
+**Certificate file expiry** setting turns the files out of the report with the alert.
+
+**v7.5.0 adds clock synchronisation (PCI DSS 10.6.1).** The Linux agent has reported
+whether the clock is synchronised, and how far it is off, for several releases. The control
+reads the same verdict as the **Clock / NTP** check and the `clock_skew` alert, so the offset
+you set under **Settings → Alert parameters** decides all three. A host that does not report
+its clock (Windows and macOS hosts do not yet) is not counted, and a fleet in which no host
+reported reads **Not assessed**, not Pass.
 
 Two of these are worth reading closely. The privileged-command control attests
 that sudo and doas use is being **recorded**, which is what an audit-trail

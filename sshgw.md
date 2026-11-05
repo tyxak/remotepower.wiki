@@ -81,8 +81,9 @@ sudo packaging/install-sshgw.sh
 It installs the daemon and its service, creates the shared secret once, gives
 it to both sides and starts the gateway. It is safe to run again, for example
 after an upgrade. `--port 22` and `--public-host gw.example.com` set the port
-and the name people connect to. Your RemotePower server must already be 7.1.0
-or newer.
+and the name people connect to. A port below 1024 also needs a change to the
+service (see [Good to know](#good-to-know)). Your RemotePower server must
+already be 7.1.0 or newer.
 
 **Running RemotePower in Docker?** The image carries the gateway. It is off
 until you ask for it:
@@ -132,7 +133,7 @@ location = /api/sshgw/tunnel {
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection $connection_upgrade;
-    proxy_set_header Host $host;
+    proxy_set_header Host $http_host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
@@ -151,7 +152,7 @@ why.
 
 ### 3. Turn it on
 
-1. **Settings → Advanced → SSH Gateway**: turn the module on.
+1. **Settings → Advanced → Optional modules → SSH Gateway**: turn the module on.
 2. Open the **SSH Gateway** page (Access section of the sidebar) and set the
    public host name people will connect to, for example `gw.example.com`.
    Change the port only if you changed the service's port.
@@ -261,7 +262,7 @@ admin, clears only the sessions they could see.
 
 | To stop… | Do this |
 |---|---|
-| Everything | Settings → Advanced → turn the SSH gateway module off. The gateway refuses every login. |
+| Everything | **Settings → Advanced → Optional modules**: untick **SSH Gateway**. The gateway refuses every login. |
 | One server | Untick **Allow SSH** for it. Its tunnel closes within minutes. |
 | One person | Remove their key (admins can remove anyone's), or take `ssh` off their role. |
 | From the server itself | `touch /etc/remotepower/sshgw-disabled`. The agent refuses to open a tunnel, whatever RemotePower says. |
@@ -289,9 +290,12 @@ runs in a container, because a container's loopback isn't the host's sshd.
   `MaxStartups`.** One connection can offer at most 10 keys before it is
   closed, and one address can have at most 10 connections still logging in at
   the same time.
-- **Port 22.** To run the gateway on port 22, add
-  `AmbientCapabilities=CAP_NET_BIND_SERVICE` to the service, and set
-  `SSHGW_SSH_PORT=22` in `/etc/remotepower/sshgw.env`.
+- **Port 22.** The service runs as an unprivileged user with no capabilities, so
+  a port below 1024 needs two more lines in it (`systemctl edit
+  remotepower-sshgw`): `AmbientCapabilities=CAP_NET_BIND_SERVICE` and
+  `CapabilityBoundingSet=CAP_NET_BIND_SERVICE`. Also set `SSHGW_SSH_PORT=22` in
+  `/etc/remotepower/sshgw.env` (`install-sshgw.sh --port 22` does that part), then
+  restart the service.
 - **Requirements.** The gateway needs `asyncssh` 2.14.2 or newer, and refuses
   to start on anything older.
 

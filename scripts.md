@@ -1,7 +1,5 @@
 # Script library
 
-*(v2.1.0)*
-
 Multi-line bash scripts, kept separate from the existing single-line
 Command Library. Lint with `bash -n` and a dangerous-command sweep before
 they leave the dashboard; run on a single host from the host
@@ -34,7 +32,8 @@ Scripts have a different shape:
 /var/lib/remotepower/scripts.json
 ```
 
-Single file. Same flat-JSON pattern as everything else. Shape:
+On the JSON backend this is a single file; on SQLite and PostgreSQL the same
+document lives in the database. Shape:
 
 ```json
 {
@@ -65,6 +64,7 @@ Limits (`api.py`):
 | Max name length | 80 |
 | Max description length | 512 |
 | Max body length | 65 536 bytes (64 KB) |
+| Max hosts in one run | 100 (a longer list is refused, not cut) |
 
 ## API
 
@@ -223,7 +223,8 @@ Two entry points:
  selected)
 
 Both open the same modal. Pick a script from the dropdown; if it has
-dangerous patterns the consent checkbox appears. Click Queue.
+dangerous patterns the consent checkbox appears. Click Queue. A script with a
+syntax error is refused at this point, so fix it or run **Dry run** again first.
 
 The modal closes immediately and a batch-job status modal opens that
 polls `/api/exec/batch/<id>` every 10 s. Output appears per-host as
@@ -236,13 +237,13 @@ One row per target host showing:
 - Name
 - Status pill (`pending`, `rc=0`, `rc=1`, or a reason if skipped:
  `not_found`, `agentless`)
-- For completed hosts: the script output (capped at 32 KB) and the
+- For completed hosts: the script output (the first 8 KiB of it) and the
  finished-at timestamp
 
 Polling stops automatically once every queued host has returned
 output, or after 1 hour (the job's TTL). Close button stops polling.
 
-## Staged rollouts & one-click rollback (v5.0.0)
+## Staged rollouts & one-click rollback
 
 When you roll a script out in stages, you can attach a **rollback script** to the
 rollout. After it completes, a **Rollback** button appears on the rollout card;
@@ -257,8 +258,14 @@ default 300s. See [agent-commands](agent-commands).
 
 ## Security
 
-- **Admin-only** for every mutation, dispatch, and dry-run. Listing and
- read are session-auth.
+- **Admin-only** for every change to the library and for dry-run. Listing and
+ read are session-auth. **Running** a script needs the `command` permission on
+ every target host (an admin always has it), within the role's host scope.
+- **Change approval parks a library run** when **Run command** is among the actions
+ that require approval (**Settings → Security**). Each host the run was meant for
+ waits for a second admin, the same as for a command typed into **Run command**,
+ and the Confirmations page shows `run script "<name>"`. The run is also refused
+ on a quarantined or audit-mode host and while the server is in maintenance mode.
 - **No shell interpolation** of the script body. It goes unchanged into
  the agent's `exec:` channel, which runs it through `subprocess.run(…,
  shell=True)` on the agent. That's the same execution surface the
@@ -273,8 +280,7 @@ default 300s. See [agent-commands](agent-commands).
 There is currently **no per-host allowlist** for scripts. The
 existing exec allowlist matches exact one-liners; arbitrary script
 bodies wouldn't match. If you need a host that can't run scripts,
-don't grant the dispatcher admin role on that fleet. A per-host
-script-policy feature is on the roadmap.
+keep the `command` permission, and the admin role, away from that host's scope.
 
 ## Examples
 
@@ -316,7 +322,7 @@ curl -s -H "Authorization: Bearer $API_KEY" \
  https://rp.example.com/api/exec/batch/$JOB_ID | jq .
 ```
 
-## AI integration *(v2.1.3 / 2.1.5)*
+## AI integration
 
 The script editor has three buttons across the top of the
 textarea when AI is configured (see [ai](ai)):

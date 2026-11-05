@@ -1,11 +1,11 @@
 # API reference
 
 > **This page is a curated tour of the most-used endpoints, not the full surface.**
-> RemotePower exposes **728 paths**. The complete, always-current reference is
+> RemotePower exposes **775 paths**. The complete, always-current reference is
 > generated from the live route table — browse it interactively at
 > **`/swagger.html`**, or fetch the OpenAPI 3.1 document at
-> **`/api/openapi.json`**. Anything shipped is in there; this page is hand-written
-> and covers the ~108 you're likely to reach for.
+> **`/api/openapi.json`**. Everything shipped is in there; this page is hand-written
+> and covers the roughly 100 you're likely to reach for.
 
 All authenticated endpoints require: `X-Token: <session_token_or_api_key>`.
 Every route is also reachable under the permanent `/api/v1/...` alias.
@@ -16,7 +16,7 @@ Every route is also reachable under the permanent `/api/v1/...` alias.
   offending field, before the handler runs.
 - **A disabled module 404s its whole API prefix.** Switching a module off under
   Settings → Advanced → Optional modules (Alerts, Tickets, Billing, Knowledge base,
-  Compliance, Pentest, AI executor, Autonomy) makes every route under its prefix return **404** at the
+  Compliance, Pentest, AI executor, Autonomy, SSH gateway) makes every route under its prefix return **404** at the
   dispatcher — e.g. all of `/api/tickets/*` with Tickets off. The module is
   off, not merely hidden from the sidebar.
 - **Tenant isolation.** Where tenancy is enforced, a host id belonging to another
@@ -76,7 +76,7 @@ Every route is also reachable under the permanent `/api/v1/...` alias.
 ### Checks (CheckMK-style per-host health) — v4.1.0
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `GET` | `/api/checks` | | Fleet check matrix (OK/WARN/CRIT/UNKNOWN per host; `?status=critical\|warning`) |
+| `GET` | `/api/checks` | | Fleet check matrix (OK/WARN/CRIT/UNKNOWN per host; `?status=critical\|warning`). `?problems=1` adds `problem` (`state`, `alerts_open`, `resolved_by`, `resolved_at`) to each failing check whose host and kind have alerts |
 | `GET` | `/api/devices/:id/checks` | | Check list + summary for one host |
 | `POST` | `/api/checks/toggle` | admin | Mute/unmute a check on a host (`{device_id, check, enabled}`) |
 | `GET` | `/api/checks/custom` | | List custom-check definitions |
@@ -84,10 +84,16 @@ Every route is also reachable under the permanent `/api/v1/...` alias.
 | `POST` | `/api/checks/custom/delete` | admin | Remove a custom check (`{id}`) |
 | `GET` | `/api/nav-counts` | | Per-sidebar-group attention counts (offline / monitors-down / critical CVEs) |
 
+### Problems (Alerts, Needs attention and Checks, joined)
+| Method | Endpoint | Auth | Description |
+|--------|----------|------|-------------|
+| `GET` | `/api/problems` | | One row per host and kind of problem, with the alerts, Needs attention items and failing checks under it and a `state`: `failing`, `host_clear`, `waiting_for_report`, `resolved_but_failing`, `resolved` or `recovered`. `?state=active\|all\|<state>` (default `active`), `source=alert\|attention\|check`, `device_id=`, `q=`, `days=` (how far back a resolved alert counts; default 7, at most 30), `limit=`, `offset=`. `counts` covers everything the caller may see, before the filters, and carries `active_sources` (the active problems each of `alert`, `attention` and `check` holds). A row names what can be done to it: `open_ids` (the open alerts a resolve closes), `mute_events` (the events a mute covers), `attention[].ignore_key` (what an ignore or snooze needs), `checks[].key` (what a switch-off needs) and `fix` (the playbook a fix opens) |
+| `GET` | `/api/problems/history` | | Everything that happened to one problem, newest first: each alert of it raised (and how often it came again), acknowledged and resolved, by whom and how, with the resolve note. `?device_id=&family=` (a row's `device_id` and `family`), `detail=` for a problem with no host, `days=` (default 90, at most 365). Only the alerts the caller may see |
+
 ### Users & Auth
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `GET` | `/api/users` | | List admin users (with role) |
+| `GET` | `/api/users` | | List users (with role, MFA state, sign-in source and last sign-in) |
 | `POST` | `/api/users` | admin | Create user (pass `role` — a built-in role or any custom role you've defined) |
 | `DELETE` | `/api/users/:name` | admin | Delete user |
 | `POST` | `/api/users/passwd` | | Change password |
@@ -166,6 +172,10 @@ Every route is also reachable under the permanent `/api/v1/...` alias.
 | `POST` | `/api/devices/bulk-tags` | admin | Add and/or remove tags across a selection |
 | `PATCH` | `/api/devices/:id/decommissioned` | admin | Retire/restore an asset (forces `monitored=false`) |
 | `GET` | `/api/board` | | NOC status-board rollups (`?by=group\|site\|tag`) |
+| `GET`/`POST` | `/api/business-services` | get any / create admin | Business services with the live state of each part *(7.4.9)* |
+| `GET`/`PUT`/`DELETE` | `/api/business-services/:id` | get any / change admin | One service with its history and 30-day availability *(7.4.9)* |
+| `GET` | `/api/business-services/impact` | | The services that depend on a host (`?device_id=`) *(7.4.9)* |
+| `POST` | `/api/alerts/:id/assign` | ack policy | Assign an alert to an account, or take it back with an empty `user` *(7.4.9)* |
 | `GET` | `/api/network-metrics` | | Per-host RX/TX throughput (`?by=fleet\|group\|tag\|site`) |
 | `GET` | `/api/network-map` | | Topology; supports `?site=&group=&tag=` scope filter |
 | `GET`/`POST` | `/api/maintenance-mode` | get any / set admin | Read or toggle runtime maintenance mode |

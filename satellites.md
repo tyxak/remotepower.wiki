@@ -3,28 +3,52 @@
 A **satellite** is a tiny authenticated relay you run inside a network segment
 that can't reach the central RemotePower server directly (a DMZ, a remote site,
 an isolated VLAN). Agents in that segment talk to the satellite; the satellite
-forwards their `/api/*` traffic to the central server.
+forwards the requests an agent makes to the central server: heartbeats and
+enrolment, package and log submissions, scan and threat reports, the update
+check, the push and SSH-gateway channels, and a few per-host uploads. It answers
+404 to any other path, so a machine on the segment cannot reach the sign-in or
+the administration API through the relay.
 
 ```
 agent ──(https)──▶ satellite ──https──▶ RemotePower server
 ```
 
 Two independent identities ride along: the **agent's host token** still
-authenticates the host end-to-end (the satellite never sees a usable
-credential it could impersonate the host with), and the **satellite token**
-identifies *which relay* the traffic came through — so you can see and revoke a
-satellite independently of its agents.
+authenticates the host to the server (the satellite can relay it but cannot mint
+one), and the **satellite token** identifies *which relay* the traffic came
+through — so you can see and revoke a satellite independently of its agents. The
+satellite reads the requests it relays, including each host token, so run it on a
+machine you trust.
 
 The relay is `client/remotepower-satellite.py` — standard-library only, no
 dependencies.
 
 ---
 
+## Checks that run from a satellite
+
+A monitor can be assigned to a satellite, and the satellite then probes it from its own side of the network. That is how you watch
+a service in a segment the server cannot reach. The satellite asks the server for its checks every **Monitor check interval** (60
+seconds at the least), runs them side by side and reports the results. It needs no setting on the satellite.
+
+- The check is `tcp`, `http` or `ping`, and it names one address. An HTTP check can use **Expected HTTP status**, **Body must
+  contain**, **Method** and **Verify TLS**. A regex, a *must not contain* text, a JSON field and a latency limit are only
+  available from the server; saving one with a satellite tells you which one to take out.
+- The satellite follows no redirect and never connects to a link-local or cloud metadata address. The loopback and the private
+  ranges are allowed, since they are the point.
+- `ping` needs permission to send ICMP echo. An unprivileged account may do that where the system allows it
+  (`net.ipv4.ping_group_range`); where it may not, the check reads *ping could not run here* and not *unreachable*, so a satellite
+  that cannot ping does not raise an alert for every host.
+- Set `RP_SATELLITE_PROBES=0` on the satellite to stop it running checks. It then only relays.
+- A check that has not reported yet reads **WAITING**. If the satellite stops reporting, the row reads **NO DATA** once its last
+  result is older than it should be, and no alert is raised for it. See [monitors](monitors).
+
 ## Add a satellite
 
 ### 1. Mint a satellite token (on the server UI)
 **Settings → Integrations → Relay satellites → New satellite.** The token is
-shown once — copy it. Each satellite gets its own token.
+shown once — copy it. Each satellite gets its own token, and RemotePower keeps up
+to 50 satellites.
 
 ### 2. Install the relay (on the satellite host, inside the segment)
 Use the script (installs a hardened systemd service):
@@ -48,6 +72,11 @@ sudo RP_UPSTREAM=https://remote.example.com RP_SATELLITE_TOKEN='…' \
 sudo RP_UPSTREAM=https://remote.example.com RP_SATELLITE_TOKEN='…' \
      bash packaging/satellite-setup.sh --self-signed satellite.internal
 ```
+
+The script keeps the relay's settings, key and certificate in `/etc/remotepower-satellite` (owned by root, readable by the
+relay's own account) and starts it as an unprivileged account under a restricted systemd unit. Earlier versions used
+`/etc/remotepower`, which that account could not enter, so a self-signed relay did not start *(7.5.0)*. To move an existing relay,
+run the script again with the same settings.
 
 Manual run (no systemd) is just the env + the script:
 ```bash
@@ -98,7 +127,7 @@ satellite or the server.
 Only run the agent→satellite hop in plaintext on a trusted segment LAN — the
 relay prints a warning when it starts without a cert.
 
-## Agent push channel through a satellite *(v6.1.2)*
+## Agent push channel through a satellite
 
 The opt-in [agent push channel](push) — a wake-only "poll now" nudge that cuts
 command-dispatch latency — works through a satellite. The relay byte-tunnels the
@@ -120,4 +149,6 @@ older than v6.1.2 hard-coded `wss://` and cannot connect to a plaintext satellit
 at all.
 
 See also: [scaling](scaling) (where satellites fit in a large fleet),
-[install](install), [agentless-devices](agentless-devices).
+[install](install), [agentless-devices](agentless-devices), and
+[security-scans](security-scans) for the separate scanner satellite that
+runs Pentest scans.

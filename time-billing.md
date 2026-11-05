@@ -1,6 +1,6 @@
 # Time-tracking & billing (RackMatters)
 
-*(v5.4.0)* A lightweight PSA layer on top of the helpdesk: log hours, keep a
+A lightweight PSA layer on top of the helpdesk: log hours, keep a
 weekly timesheet, and invoice customers for the time you spent plus recurring
 fees. Built on one shared time-entry ledger so nothing is double-counted.
 
@@ -24,8 +24,8 @@ fees. Built on one shared time-entry ledger so nothing is double-counted.
 billable (debtable) or internal. The customer is taken from the ticket's host's
 site; admins/finance can also pick a rate. The ticket shows a running total.
 
-**On your timesheet** — open **Timesheet** (Planning → Timesheet, or *My Account
-→ Open my timesheet*). Page through the week, and **Log time** for any day —
+**On your timesheet** — open **Timesheet** (Business → Timesheet, or *My Account
+→ Team → Open my timesheet*). Page through the week, and **Log time** for any day —
 billable work against a customer, or internal time (meeting, education, admin,
 travel, internal project). Hours logged on tickets show up here too.
 
@@ -34,7 +34,12 @@ entry is capped at 24 hours.
 
 ## Billing (admins + the finance role)
 
-Under **Admin → Billing**:
+Billing is an optional module and is off by default. Switch it on under **Settings →
+Advanced → Optional modules → Billing**. Until then it has no menu entry and
+`/api/billing`, `/api/invoices` and `/api/quotes` answer 404. Logging hours does not
+need it.
+
+Under **Business → Billing**:
 
 1. **Rates & fees** — set the **currency**, global **default rate** and **VAT %**,
    an **invoice prefix**, and the **rate card**. Per customer (site), set an
@@ -47,7 +52,7 @@ Under **Admin → Billing**:
    View / **print to PDF**, **export CSV**, or **email** to the customer.
    A payment webhook (below) can also move an invoice through
    **partially_paid → paid** automatically as payments come in.
-4. **Quotes** *(v6.2.0)* — the mirror image of an invoice. An invoice looks
+4. **Quotes** — the mirror image of an invoice. An invoice looks
    *backward* (derived from logged hours); a quote looks *forward* (hand-authored
    line items) and, once the customer **accepts**, becomes an invoice. Lifecycle:
    draft → sent → accepted / declined. The rules all protect the customer, and
@@ -63,7 +68,7 @@ Under **Admin → Billing**:
      expires out from under the customer.
    `GET/POST /api/quotes`, `POST /api/quotes/{id}/convert`.
 
-### Payment webhook *(v6.1.1)*
+### Payment webhook
 
 A generic, **provider-agnostic** reconciliation sink under Rates & fees —
 **not** a Stripe/PayPal integration (no live processor credentials are
@@ -102,7 +107,7 @@ source. **Voiding** an invoice frees those hours to be re-billed.
 | Role | Can log own hours | See/export billing | Edit rates, issue/void invoices |
 |------|:-:|:-:|:-:|
 | any signed-in user | ✓ | — | — |
-| **finance** (new) | ✓ | ✓ | — |
+| **finance** | ✓ | ✓ | — |
 | **admin** | ✓ | ✓ | ✓ |
 
 Assign **finance** on the **Users** page (Edit role).
@@ -131,3 +136,7 @@ Assign **finance** on the **Users** page (Edit role).
 | `GET /api/invoices/{id}` | admin/finance | One invoice (`format=csv`) |
 | `PATCH /api/invoices/{id}` | admin | Set status (draft/sent/paid/void) |
 | `POST /api/billing/payment-webhook` | shared secret (`X-RP-Billing-Secret`) | Record a payment/refund against an invoice — provider-agnostic, idempotent on `external_ref` |
+
+## With multi-tenancy
+
+Time entries, timesheets, quotes, invoices and the billing settings belong to the organisation that runs the installation. With tenant isolation on, only users of the default tenant can open or change them. Users of every other tenant are refused, and the dashboard leaves them out of its summaries.

@@ -5,11 +5,12 @@
 Every enrolled agent detects Docker, Podman, and Kubernetes pods on
 the host it's running on, normalises the output across runtimes, and
 posts the list back to the server. The Containers tab shows fleet-
-wide status with per-host drill-down. RemotePower's job here is
-visibility — what's running and is it healthy. Starting, stopping,
-exec'ing, log-streaming: that's Portainer, k9s, and kubectl. They
-exist, they're good at it, and reproducing them inside RemotePower
-would be inventing a different product.
+wide status with per-host drill-down. RemotePower's main job here is
+visibility — what's running and is it healthy. It can also start,
+stop, restart, pause and update a container and fetch a log snapshot
+(see [Viewing container logs](#viewing-container-logs-v642) and the
+platform table). An interactive shell and a live log follow are not
+part of it: that's Portainer, k9s, and kubectl, and they're good at it.
 
 ---
 
@@ -21,14 +22,14 @@ with summary counts per host:
 - **Total** — every container the agent could see
 - **Running** — anything with status containing "running" or "Up"
 - **Stopped** — exited / dead / terminated
-- **Restarting** — anything with `restart_count >= 5` (gets a red badge)
+- **Restarting** — anything with `restart_count >= 5` (shown in red)
 - **Runtimes** — which runtimes contributed to the count
 
 Click into a host to see the full list. Each entry shows the
 image and tag (e.g. `nginx:1.25-alpine`), status, restart count,
-namespace (for Kubernetes pods), runtime tag, and ports. Containers
-with five or more restarts get an amber badge; more concerning
-behaviour gets red.
+namespace (for Kubernetes pods), runtime tag, and ports. A container
+that has restarted shows an amber `restart×N` badge, which turns red at
+five restarts.
 
 **v1.11.4:** rows with stale data (no fresh heartbeat report within
 the configured TTL) are dimmed and tagged with an amber `STALE`
@@ -104,9 +105,9 @@ hundred containers on one host, you have bigger questions than
 
 ## Alerts (v1.11.4)
 
-Three webhook events fire on container-state changes. All three
-respect the per-event toggle in Settings → Notifications, default
-to enabled, and route through the same payload pipeline as every
+These webhook events fire on container-state changes. Each
+respects the per-event toggle in Settings → Notifications, defaults
+to enabled, and routes through the same payload pipeline as every
 other RemotePower webhook.
 
 ### `container_stopped`
@@ -139,6 +140,20 @@ Webhook payload:
 }
 ```
 
+**It closes when the container runs again (v7.4.2).** The agent lists the containers that
+are running, so a container you stop leaves the list and the alert gives its status as
+`gone`. When a container with the same name is running again, the alert closes on that report
+and a `container_recovered` event goes out. That holds when the container was removed and
+created again under the same name, and when every container on the host was stopped at once,
+as a nightly backup often does. Alerts that were already open when you upgraded close on the
+first report after it, for the containers that are running.
+
+A container that comes back under a different name is a different container, so its old alert
+stays open until you resolve it. Mute or exclude the container if it should not alert at all.
+
+Inside a maintenance window the alert is still recorded and the stop notice is held. The
+recovery notice is held too, and the alert still closes.
+
 ### `container_restarting`
 
 Fired when a container's `restart_count` increased by 1 or more
@@ -165,6 +180,112 @@ Webhook payload:
   "delta": 2
 }
 ```
+
+When a container that raised this alert is still listed and its restart count did not climb on
+the next report, `container_restarting_cleared` closes the alert.
+
+### `container_unhealthy` and `container_healthy` *(7.4.9)*
+
+A container can have a health check of its own (`HEALTHCHECK` in the image, or `healthcheck:` in the compose file).
+Docker marks the container `unhealthy` once the check has failed the number of times in a row you configured there. The
+container is still running, so it never raised **Container stopped** or **Container restarting**, and the only sign was
+the red badge in the list.
+
+**Container unhealthy** fires once for each container that reports `unhealthy`. The alert says what the failing check
+printed, so you do not have to open a shell to find out, and how many checks in a row have failed:
+
+```text
+serverbox: container "web" (docker) is unhealthy (3 failed checks in a row)
+→ curl: (7) Failed to connect to localhost port 8080
+```
+
+**Container healthy** closes it. That happens when a check passes, when the container stops (where **Container stopped**
+takes over), when it leaves the list, or when you add it to the exclude list. A container that is `starting` after a
+restart keeps its alert open, because docker resets the health to `starting` on every restart and the container has not
+passed a check yet.
+
+- The agent asks `docker inspect` for the output of an unhealthy container only, for eight containers per report at
+  most. A host whose containers are healthy runs no extra command. Podman works the same way.
+- The output text is one line of at most 240 characters. It comes from the container, so keep secrets out of what a
+  health check prints.
+- The exclude list, a per-container mute and maintenance windows apply as they do to the other container alerts, and the
+  host's row on **Needs attention** says how many containers are unhealthy.
+- An agent older than 7.4.9 still raises the alert; it just has no output text to show.
+- The **unhealthy** badge on a container in the host's container list carries the same text as a tooltip,
+  with the number of failed checks in a row *(7.5.0)*.
+
+Webhook payload of `container_unhealthy` (`container_healthy` carries the same keys without `output` and `health_streak`):
+
+```json
+{
+  "device_id": "dev-abc123",
+  "name": "web-1",
+  "group": "prod",
+  "container": "web",
+  "runtime": "docker",
+  "namespace": "",
+  "image": "acme/web",
+  "output": "curl: (7) Failed to connect to localhost port 8080",
+  "health_streak": 3
+}
+```
+
+### `container_resource_high` and `container_resource_ok` *(v7.4.3)*
+
+A container that stays over a CPU or memory line you set raises **Container resource
+high**, once, and the alert closes with **Container resource normal** when the
+container drops under the line, stops, leaves the list or is excluded, or when you turn
+the line off. Nothing alerts until you set a line.
+
+| Line | What it is | Applies to |
+| --- | --- | --- |
+| `cpu_pct` | Docker's own CPU figure: 100 is one core, a container using four reads 400 | every container |
+| `mem_pct` | Memory in use as a share of the container's memory **limit** | containers that have a limit |
+| `mem_mb` | Memory in use, in MB | every container |
+| `sustain` | How many reports in a row the container has to be at or over the line (1 to 20, default 3) | every container |
+
+0 or empty turns a resource off. A report with no reading for a resource (`docker stats`
+timed out) neither counts toward the run nor closes an open alert.
+
+Set the lines for the whole fleet under **Monitoring → Tuning → Container CPU and memory
+lines**, and for one host under its **Containers** section, in **Lines for this host**
+(empty boxes use the fleet's). Overrides name one container, one per line, in the same
+way the exclude list does: a name, or `image:` and part of the image, then any of `cpu=`,
+`mem=`, `mb=` and `sustain=`:
+
+```text
+jellyfin cpu=400 mb=4096
+image:ghcr.io/acme/job cpu=0 mb=0
+nextcloud mem=95 sustain=6
+```
+
+The most specific line wins: the fleet's lines, then the host's, then the first override
+of the fleet that matches the container, then the first override of the host that
+matches. A container on the [exclude list](#muting-one-container-v642) is not judged.
+
+The host's Containers section colours a reading that is over its line and draws a small
+trend for CPU and memory, from the last 60 reports of that container (at most one a
+minute). `GET /api/devices/{id}/containers` carries `limits`, `res_alerting` and `hist`
+for each container; the host's own lines are `GET` and `PUT
+/api/devices/{id}/container-thresholds`, and the fleet's are the `container_thresholds`
+key of `POST /api/config`. A maintenance window holds both events like the other
+container events, and a deleted host takes its samples with it.
+
+Webhook payload of the first:
+
+```json
+{
+  "device_id": "dev-abc123",
+  "name": "nas01",
+  "container": "jellyfin",
+  "metric": "cpu",
+  "value": 412.5,
+  "threshold": 400,
+  "sustain": 3
+}
+```
+
+`metric` is `cpu`, `memory` (share of the limit) or `memory_mb`.
 
 ### `containers_stale`
 
@@ -265,8 +386,32 @@ Add `"hours": 24` to let the mute lapse on its own — a mute you
 forget about is monitoring you have silently stopped doing.
 
 For a fleet-wide rule instead of a per-host one, the config key
-`container_alert_excludes` takes a list of name substrings and
-suppresses matching containers on every host.
+`container_alert_excludes` takes a list and suppresses matching
+containers on every host. An entry is a substring of the container
+name. An entry that starts with `image:` is a substring of the image
+instead (v7.4.2), which is the one to use for helper containers that
+exit by design and get a random name on every run.
+
+In the dashboard, open **Monitoring → Tuning**. The **Container exclude
+list** card holds one entry per line, up to 200 entries of 128
+characters. **Save exclude list** stores it. Only an administrator can
+change the list, and the change is in the audit log. Each entry also
+shows in **Everything currently silenced** on the same page. The same
+list through the API:
+
+```bash
+curl -X POST https://your-server/api/config \
+     -H "X-Token: $TOKEN" -H "Content-Type: application/json" \
+     -d '{"container_alert_excludes": ["pause", "image:ghcr.io/getarcaneapp/tools"]}'
+```
+
+The list you send replaces the one you had, so include the entries you
+want to keep. `image:ghcr.io/getarcaneapp/tools` matches that image
+whatever its tag, and ignores case. Add a tag to match one tag only
+(`image:ghcr.io/getarcaneapp/tools:1.2`). A container kept out this way
+raises no stopped or restart-loop alert, and it is not counted in the
+Needs Attention list or in the dashboard's stopped-containers widget.
+The Containers page still lists it.
 
 Two limits worth knowing. A mute is keyed on `(host, container
 name)` and is **namespace-blind**, so two Kubernetes pods with the
@@ -320,6 +465,38 @@ can never run. Manage containers on a Mac from the host.
 
 ---
 
+## Hardening audit *(7.4.9)*
+
+The **Hardening audit** section of the Containers page lists how each container was started and what that allows. A
+container that runs privileged, shares the host's process or network namespace, holds the container engine's socket or mounts the
+host's `/etc` is as exposed as the host, whatever the image does. The audit reads each container's run options, not what runs
+inside it.
+
+Each row is a container with its findings, worst first. Click the container's name to see them with their evidence (the
+path, the capability, the port). The filter above the table sets the lowest severity to list (Medium and above is the
+default); the line next to it counts every audited container by its worst finding, whatever the filter. A container
+that is **not audited** has an agent that has not reported how it was started: update the agent.
+
+| Severity | Findings |
+|---|---|
+| Critical | runs privileged; the engine's socket mounted (read-only too: it still gives control of the engine); the host's `/` mounted writable |
+| High | a sensitive host directory mounted writable (`/etc`, `/proc`, `/sys`, `/boot`, `/usr`, `/var/lib/docker`, ...); the host's process or network namespace; `SYS_ADMIN`, `SYS_MODULE`, `SYS_PTRACE`, `SYS_RAWIO`, `BPF`, `DAC_READ_SEARCH` or `ALL` added; seccomp switched off |
+| Medium | AppArmor switched off; the host's IPC or user namespace; `NET_ADMIN`, `NET_RAW` and similar capabilities added; disks or memory passed through from the host; a database or admin port (3306, 5432, 6379, 22, 2375, ...) published on all interfaces; `/` mounted read-only |
+| Low | a port published on all interfaces; new privileges allowed; runs as root; writable root filesystem; no memory limit; no health check; image tag is `latest` or missing; other host hardware passed through |
+
+A finding says what the container can do, not that it is wrong. A metrics agent mounts `/`, a manager mounts the socket,
+a media server passes through a GPU. An administrator can **Accept** a finding for one container, with a note saying why. It
+stays in the list, marked accepted, no longer counts towards the container's findings or the header, and **Take back** undoes
+it. Every change is audited (`container_audit_accept`, `container_audit_unaccept`), at most 200 findings can be accepted on one host, and
+a host's acceptances go when the host is deleted.
+
+Nothing raises an alert: most containers have some low finding, so an alert would never clear. The audit is for review.
+
+The agent inspects a container once, when it first shows up, because its run options cannot change while it exists, and
+keeps the answer for as long as the container is listed. It sends facts, not the record: never the environment, the
+labels or the command. A Kubernetes pod is not audited. `GET /api/containers/audit` lists the findings (`?min=critical|high|medium|low`,
+`?q=` to filter) and `PUT /api/devices/{id}/container-audit` accepts or takes back one (administrators).
+
 ## What's not captured
 
 - **No live state.** The list is overwritten on every heartbeat;
@@ -331,14 +508,14 @@ can never run. Manage containers on a Mac from the host.
   are not. Use the SSH link on the host for those.
 - **Image scanning is separate from package CVEs.** The host CVE
   scanner runs against installed packages; container images are
-  scanned by Trivy on the agent, on a roughly daily cadence and on
-  demand from Security → Image CVEs. Trivy has to be installed on
+  scanned by Trivy on the agent, on a roughly daily cadence (set under
+  Settings → Security → Container image scanning) and on demand with
+  **Scan now** in the container-image section of Security → CVEs. Trivy has to be installed on
   the host — without it the page stays empty. Linux only: the flag
   that triggers a scan is read by the Linux agent alone.
-- **No restart policy or compose state.** The agent reads `docker
-  ps` output, which doesn't include the compose file the container
-  came from or its restart policy. Both are visible via `docker
-  inspect`, which we don't run for performance reasons.
+- **No restart policy or compose state.** The listing doesn't include
+  the compose file a container came from or its restart policy. Both
+  are visible with `docker inspect` on the host.
 
 ---
 
@@ -393,10 +570,10 @@ with summary counts. Same shape used by the Containers page:
 }
 ```
 
-The `started_at` and `uptime_seconds` fields are usually zero for
-Docker/Podman because `docker ps` doesn't expose start timestamps
-directly — `docker inspect` does, but we skip that for performance.
-For Kubernetes pods, both fields are populated from the
+For Docker and Podman, `started_at` and `uptime_seconds` come from the
+same batched `docker inspect` that reads the restart count (one command
+per report, not one per container). If that command fails, they stay
+zero. For Kubernetes pods, both fields are populated from the
 `containerStatuses[].state.running.startedAt` field.
 
 The `is_stale` and `stale_ttl` fields are new in v1.11.4.
@@ -476,11 +653,11 @@ single-node k3s, the kubeconfig is at `/etc/rancher/k3s/k3s.yaml`
 and only readable by root by default; the agent runs as root, so
 this is usually fine.
 
-**Restart count always 0 for Docker.** `docker ps` doesn't show
-this; only `docker inspect` does, and we don't call it for every
-container. For Kubernetes pods the field works because k8s
-exposes it directly. If Docker restart counts matter for your
-alerting, monitor them via `docker events` separately.
+**Restart count is 0 for Docker.** `docker ps` doesn't show it, so
+the agent reads it with one batched `docker inspect` per report. An
+agent older than 3.10.0 doesn't, and the field stays 0 for Docker and
+Podman: update the agent. For Kubernetes pods the field works because
+k8s exposes it directly.
 
 **Wrong status string.** The agent passes through whatever the
 runtime returned. Different Docker versions render status
@@ -495,7 +672,8 @@ same name (typical for `docker run --name X` and Kubernetes
 deployments), we see the old one disappear and the new one
 appear and fire the webhook. In practice this is the alert you
 want — restarts that aren't expected are exactly what you wanted
-to know about. To suppress for known-flappy containers, disable
+to know about. The alert closes on the report that shows the new
+instance running. To suppress for known-flappy containers, disable
 the event globally in Settings → Notifications.
 
 **No `container_stopped` alerts despite restarts I can see.** Are

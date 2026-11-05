@@ -46,11 +46,13 @@
 - [Status board](status-board)
 - [Checks](checks)
 - [Services](services)
+- [Business services](business-services)
 - [Logs](log-watch)
 - [Syslog receiver](syslog)
 - [Timeline](timeline)
 - [Trends](trends)
 - [Alerts](alerts)
+- [Problems](problems)
 - [GPUs](gpus)
 - [Power & UPS](power)
 - [Thermal](thermal)
@@ -124,6 +126,7 @@
 - [Calendar](calendar)
 - [Tasks](tasks)
 - [Maintenance windows](maintenance)
+- [Time periods](time-periods)
 
 **Helpdesk**
 - [Ticket system](ticket-system)
@@ -158,7 +161,7 @@
 - [Release checklist](release-checklist)
 
 **Release notes**
-- [v7.4.0](v7.4.0)
-- [v7.3.0](v7.3.0)
-- [v7.2.0](v7.2.0)
+- [v7.5.0](v7.5.0)
+- [v7.4.9](v7.4.9)
+- [v7.4.8](v7.4.8)
 - [Update history](update-history)

@@ -75,7 +75,7 @@ process handling your request:
 | **Storage backend** | `PostgreSQL` / `SQLite` / `JSON files` — the active `RP_STORAGE_BACKEND`. |
 | **Request tier** | `WSGI · gunicorn` (the only server) — how requests are executed. |
 | **Out-of-band scheduler** | `Running` (with a live heartbeat age), `Configured — no heartbeat` (flag set but the process is dead — fix it), or `Off`. |
-| **Per-request maintenance** | Whether the ~64 sweeps run *inside each request* or are *offloaded to the scheduler*. |
+| **Per-request maintenance** | Whether the maintenance sweeps (about 77) run *inside each request* or are *offloaded to the scheduler*. |
 
 A green check means the lever below is engaged. This is the fastest way to
 confirm a change actually took effect after you edit `api.env` and restart.
@@ -107,13 +107,14 @@ backend that can be shared across multiple app nodes (Step 4).
      ```
    - or the env vars `RP_STORAGE_BACKEND=postgres` and `RP_PG_DSN=postgresql://…`
      (env wins over the marker; useful for the migration CLI / per-node config).
-3. **Migrate existing data** with `tools/migrate_storage.py` (or the in-app
-   *Settings → Advanced → Storage backend → Migrate*), which copies every store
+3. **Migrate existing data** with `tools/migrate_storage.py --to postgres --dsn
+   'postgresql://…'` (stop the app first), or the in-app
+   *Settings → Advanced → Storage backend → Migrate*, which copies every store
    into Postgres and verifies before flipping the marker. The migration is
    online-safe and reversible (keep the JSON/SQLite files until you're happy) —
    the old backend stays active and writable for the whole copy, and up to 3
    automatic catch-up passes re-copy any file a live heartbeat wrote during
-   the migration before the marker flips *(v6.1.1)*.
+   the migration before the marker flips.
 
 > Sizing: the hot tables are `devices`, `entity`, `kv`, `listrow`, `file_meta`,
 > and the metric time-series `metric_samples`. For 1000 agents this is small
@@ -174,9 +175,10 @@ bursts. See [wsgi](wsgi) for the full worker-model writeup.
 
 ### The out-of-band maintenance scheduler (v5.5.0, default on)
 
-RemotePower runs ~64 `run_*_if_due` maintenance sweeps. Left in-process they'd
+RemotePower runs about 77 maintenance sweeps (the `run_*_if_due` family and its
+siblings). Left in-process they'd
 **piggy-back on request traffic** — convenient on a single node, but it means
-(a) no traffic ⇒ no maintenance, (b) every request makes ~64 "is it due?" DB
+(a) no traffic ⇒ no maintenance, (b) every request makes dozens of "is it due?" DB
 round-trips, and (c) N horizontal nodes all race the same sweep. The default
 `remotepower-scheduler.service` runs the cadence from one dedicated process:
 
@@ -226,12 +228,22 @@ agents / UI ──> Load Balancer (TLS) ──> app node 1 ─┐
   against the shared DB. Round-robin is fine.
 - Health check the LB against **`GET /api/health`** (cheap, no auth).
 - Terminate TLS at the LB or pass through; agents only need a stable hostname.
-- **Enable `trust_proxy`** (Settings, or config) so the real client IP is taken
-  from `X-Forwarded-For` (the hop your LB appended) instead of the balancer's
-  address — otherwise the **audit log, IP allowlist, and brute-force detection**
-  all see the LB. Only turn it on when a trusted proxy fronts *every* request
-  (the HAProxy/nginx examples set `X-Forwarded-For`); off by default so a
-  single-node install can't be spoofed.
+- **Make sure the app sees the real client IP**, or the **audit log, IP
+  allowlist, and brute-force detection** all see the LB. RemotePower takes the
+  *last* address in `X-Forwarded-For` (the hop the proxy next to it appended) when
+  the request comes from the local machine or when `trust_proxy` is on.
+  - If the LB talks to gunicorn directly, set `trust_proxy` to `true` with
+    `POST /api/config` (there is no Settings control for it, and under
+    multi-tenancy only the platform operator can). Only do that when a trusted
+    proxy fronts *every* request; it is off by default so a single-node install
+    can't be spoofed.
+  - If each node has its own nginx, as in the diagram above, that nginx appends the
+    *balancer's* address last, so RemotePower sees the balancer whether or not
+    `trust_proxy` is on. Have nginx replace the peer address with the client's
+    first, for example with `set_real_ip_from <LB address>;` and
+    `real_ip_header X-Forwarded-For;` (the nginx realip module). Then the
+    headers nginx passes on carry the client.
+  - The HAProxy example adds `X-Forwarded-For` for you.
 - The per-request background sweeps (SNMP poll, image scan, KEV/EPSS refresh,
   scheduled backup) are **cheap-when-not-due and idempotent** — they self-gate
   on a timestamp in the shared config, so running them across N nodes doesn't
@@ -251,6 +263,10 @@ agents / UI ──> Load Balancer (TLS) ──> app node 1 ─┐
 > - `scap_reports/` — full OpenSCAP HTML reports per host
 > - `host_config_current/` — host-config snapshots
 > - `mitigate_logs/` (and similar per-scope command/script output logs)
+> - `file_archives/` — folder downloads from the File manager while they wait to be fetched
+> - `iac_runs/` — the working folders and **Terraform state** of Provisioning
+>   blueprints you run on the server (a run on one node and a destroy on another
+>   would not find the state)
 >
 > …plus the **served agent binary** at `/var/www/remotepower/agent/`
 > (`remotepower-agent`, its `.asc` signature, and any beta binary).
@@ -304,10 +320,10 @@ credentials) is shown on *Settings → Advanced → Storage backend* and in
 ## Step 5 — Relay satellites (segmented / remote networks)
 
 If agents live in networks that can't all reach the central server directly,
-**relay satellites** (Settings → Integrations → satellites) let agents report to a nearby
-satellite that forwards (authenticated) to the server. This fans-in
+**relay satellites** (Settings → Integrations → Relay satellites) let agents report to a nearby
+satellite that forwards (authenticated) the requests an agent makes to the server. This fans-in
 connections and avoids opening the central server to every segment. Useful
-for multi-site fleets regardless of raw scale.
+for multi-site fleets regardless of raw scale. See [satellites](satellites).
 
 ---
 
@@ -362,13 +378,16 @@ data do traverse the app→DB hop, so encrypt it off-LAN.
 
 At 1000+ agents the time-series and logs are what grow. Keep them bounded:
 
-- **Metric retention** — `metric_samples_retention_days` (Settings → Advanced → Data retention) controls how far back trend history is kept; the pruner trims
-  older samples. 30–90 days is typical.
+- **Metric retention** — `metric_samples_retention_days` (Settings → Advanced → Data
+  retention & maintenance) controls how far back trend history is kept; the pruner trims
+  older samples. 30–90 days is typical. The JSON backend keeps only about a day of
+  samples whatever you set.
 - **Other retention** — fleet events, alerts, audit log, webhook log all have
-  retention/caps in the same framework.
-- **`POST /api/db-maintenance`** (Settings → Advanced) runs backend maintenance
-  — on Postgres that's `ANALYZE`/vacuum hints; on SQLite, `VACUUM`/`wal_checkpoint`.
-  Schedule it (cron / `/schedule`) weekly.
+  retention/caps in the same framework. Every store, its cap and its default is in
+  [data-retention](data-retention).
+- **`POST /api/db-maintenance`** (Settings → Advanced → **Run maintenance now**)
+  purges records older than your retention limits and, on SQLite, runs `VACUUM`, a WAL
+  checkpoint and an integrity check. The same sweep runs once a day on its own.
 - Agent log rotation is on by the agent side; server-side rolling buffers are
   capped.
 
@@ -406,7 +425,7 @@ Limit: **200 tenants** per instance.
 
 ### Which tenant a new account lands in
 
-**Every account-creation path now stamps a tenant** *(v7.0.0)*. `POST /api/users`
+**Every account-creation path stamps a tenant**. `POST /api/users`
 and Admin → Users stamp the **creator's** tenant; SSO/SAML/SCIM/LDAP JIT
 provisioning stamps `sso_default_tenant` (see [sso](sso)).
 
@@ -512,7 +531,7 @@ beneath the application filter as defence in depth. The app-layer filter stays
 the primary, always-on-when-enforced boundary; RLS is the second layer, not a
 replacement.
 
-**6. Check what is actually isolated.** The same Settings section renders
+**6. Check what is actually isolated.** The **Isolation coverage** section next to it renders
 `GET /api/tenancy/readiness`, which reports per store whether it is isolated and
 at which layer. Read it before you promise a customer isolation — the honest
 summary is:
@@ -524,10 +543,13 @@ summary is:
 | Enrolment PINs & tokens | **Yes** — a PIN or token carries the tenant of the admin who made it, and the host it enrols joins that tenant |
 | Inbound webhook & ingest tokens | **Yes** — a token pinned to a host belongs to that host's tenant; unpinned tokens are the platform operator's |
 | Instance settings & infrastructure | **Platform operator only** — settings, config revisions, the AI provider, release signing, metrics push, GitOps, scheduled reports, the KMIP server, relay satellites, WireGuard access, scanner targets and the CMDB vault passphrase |
-| Shared libraries (command library, playbooks, blueprints, app catalogue) | Readable by every tenant; **changed only by the platform operator**, because other tenants run them |
-| Tickets | No — one shared store |
-| Billing, time tracking, invoices | No — one shared store |
-| Audit log | No — global on purpose; a superadmin needs one complete trail. Only the platform operator can clear it |
+| Shared libraries (command library, playbooks, blueprints, app catalogue, knowledge base) | Readable by every tenant (a knowledge base article lists only the hosts the reader can see); **changed only by the platform operator**, because other tenants run them |
+| Tickets | **Yes** — app layer; a ticket belongs to the tenant of the host it is about, or of the account that opened it when it names no host. Hours logged on a ticket are the operator's |
+| Billing, time tracking, invoices, quotes, customer sites and contacts | **Operator's organisation only** — these stores have no tenant dimension, so every tenant other than the default one is refused |
+| Monitors and SLO figures, links, calendar and on-call, mail round trip, Proxmox, diagnostics, IPAM, racks, incidents, patch snapshots, the site report, the integrations, DNS, DMARC, the TLS monitors, dead-man jobs, the suppression rules, the server's own status and the other pages that describe the installation | **Operator's organisation only** — the same rule; the operator's own viewers and operators keep their pages |
+| What names no host: alerts and activity items about a monitor or a certificate watch, the monitor families of the metrics scrape, the lists and addresses of the settings document | **Operator's organisation only** — a tenant sees what names one of its hosts, and the settings numbers and switches its pages draw |
+| Custom checks, drift profiles, automation rules, accepted risks, alert mutes | **Yes** — a tenant reads and changes those that reach its own hosts or that its own accounts wrote; the operator's are the operator's |
+| Audit log | **Yes, for reading** — the platform operator and the operator's organisation read all of it, a tenant's administrator or auditor reads what the accounts of its own tenant did. Only the platform operator can clear it |
 | Users & roles | Accounts are tenant-scoped; role definitions are a global control-plane, changed only by the platform operator |
 
 ### Other things worth knowing
@@ -569,10 +591,9 @@ The endpoints, for reference:
 
 - `worker_processes auto;` and a high `worker_connections`.
 - Raise `LimitNOFILE` for nginx **and** the `remotepower-wsgi` unit (sockets + DB conns).
-- Static assets are already served directly by nginx with an immutable cache +
-  precompressed (brotli/gzip) — don't route them through the app server.
-- `application/json` is intentionally **not** gzipped (defence-in-depth); leave
-  it.
+- Static assets are already served directly by nginx with an immutable cache and
+  precompressed files (`gzip_static`) — don't route them through the app server.
+  The shipped config also turns gzip on for CSS, JavaScript and JSON responses.
 - Put Postgres on a low-latency link to the app nodes (same VPC/subnet); the
   heartbeat RMW does a couple of round trips.
 

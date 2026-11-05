@@ -38,26 +38,26 @@ The payoff is that the whole thing is *legible*. A single engineer can hold the
 request path in their head, and a new contributor can trace a feature from the URL
 to the byte on disk without learning a framework first.
 
-By the numbers (v7.1.0):
+By the numbers:
 
 | Thing | Count |
 |---|---|
-| Server Python (`server/cgi-bin/`) | ~136,000 lines |
-| The main API module (`api.py`) | ~75,000 lines |
-| Focused sibling modules | ~100 |
-| HTTP routes (exact + templated) | ~515 exact, ~430 pattern |
-| Request handlers (`handle_*`) | ~870 |
-| Typed request-body models | ~268 |
-| Homelab integration connectors | 48 (+ a generic HTTP probe) |
-| Background maintenance sweeps | ~74 |
-| Frontend JS files (no bundler) | 49 |
-| Test methods across ~770 files | ~13,500 |
+| Server Python (`server/cgi-bin/`) | ~158,000 lines |
+| The main API module (`api.py`) | ~80,000 lines |
+| Focused sibling modules | ~135 |
+| HTTP routes (exact + templated) | ~535 exact, ~446 pattern |
+| Request handlers (`handle_*`) | ~900 |
+| Typed request-body models | ~280 |
+| Homelab integration connectors | 50 (+ a generic HTTP probe) |
+| Background maintenance sweeps | ~77 |
+| Frontend JS files (no bundler) | 58 |
+| Test methods across ~1,100 files | ~20,000 |
 
 ---
 
 ## The backend: one process, one router
 
-Since v6.1.0 the server is a real WSGI app. `server/cgi-bin/wsgi.py` is a tiny
+The server is a real WSGI app. `server/cgi-bin/wsgi.py` is a tiny
 Flask shell — `application = Flask(__name__)` with a single catch-all route — and
 gunicorn runs it (`gunicorn wsgi:application`). That's the *entire* transport
 layer. What happens next is the interesting part.
@@ -65,10 +65,10 @@ layer. What happens next is the interesting part.
 The Flask route does almost nothing: it copies the WSGI environ into a
 thread-local request context (`_RCTX`) and calls `api.main()` — the same
 `main()` that has existed since the project's CGI days. The whole dispatch table,
-the auth and CSRF enforcement, the read-only-role gate, the ~64 maintenance
+the auth and CSRF enforcement, the read-only-role gate, the ~77 maintenance
 sweeps: all unchanged. Only the shell around them changed.
 
-That's not an accident. Before v6.1.0 the server ran as CGI behind fcgiwrap (one
+That's not an accident. Earlier releases ran the server as CGI behind fcgiwrap (one
 process per request) and later an SCGI prefork worker. The cutover to gunicorn +
 Flask was designed as *"swap the entry point, keep the handlers,"* which was only
 cheap because the dispatcher had already been refactored from a giant `if/elif`
@@ -134,7 +134,7 @@ Underneath, three backends implement that contract:
 - **SQLite** — WAL mode, stdlib `sqlite3`. Hot entities are stored **row per
   entity**, so a heartbeat updates one host's row instead of rewriting a whole
   file. In-place, reversible migration from the file backend.
-- **PostgreSQL** (the single-node default since v6.1.0) — multi-host DSN failover,
+- **PostgreSQL** (the single-node default) — multi-host DSN failover,
   optional read replicas, a PgBouncer pooler, and — if you turn it on — row-level
   security keyed on a per-request GUC as DB-enforced tenant isolation beneath the
   app layer.
@@ -175,13 +175,13 @@ backends and 500s on the third is the bug we design against.
 
 ## The maintenance sweeps
 
-RemotePower has ~64 periodic jobs: poll integrations, check disk headroom, expire
+RemotePower has ~77 periodic jobs: poll integrations, check disk headroom, expire
 confirmations, sample SMART/GPU history, run scheduled backups, re-scan for CVEs,
 and so on. There is no cron inside the app and no external job runner. Each sweep
 is a `run_<x>_if_due()` function with a cheap "is it time yet?" gate backed by a
 persisted timestamp.
 
-By default (since v6.1.0) a dedicated, leader-elected
+By default a dedicated, leader-elected
 `remotepower-scheduler.service` process runs them out of band — one leader across
 a cluster, chosen by file-lock or `pg_advisory_lock`. With `--no-scheduler` the
 sweeps fall back to their original home: piggy-backing on request traffic, where
@@ -196,7 +196,7 @@ costs almost nothing — important when it runs on every request.
 A recurring bug class in any JSON API is the request body: a field silently
 missed, an integer arriving as a string, a top-level array where a dict was
 expected (which 500s the first `.get()`). RemotePower's answer is
-`server/cgi-bin/request_models.py` — a pydantic v2 layer wired into ~250 handlers.
+`server/cgi-bin/request_models.py` — a pydantic v2 layer wired into ~275 handlers.
 
 The design choice worth calling out is that it's **additive and never
 narrowing**. A model validates the body as a *superset* of what the handler
@@ -245,8 +245,8 @@ the UI.
 
 ## The frontend: a framework you can read
 
-The dashboard is one `index.html` (~12,100 lines), one main `app.js` (~31,600
-lines), and ~48 supporting JS modules — all vanilla, all served as-is. No
+The dashboard is one `index.html` (~13,000 lines), one main `app.js` (~33,000
+lines), and ~57 supporting JS modules — all vanilla, all served as-is. No
 framework, no build, no bundler. State lives in a few module-scoped objects;
 rendering is `innerHTML` with escaped values plus targeted DOM updates.
 
@@ -319,10 +319,10 @@ codebase scans clean under CodeQL, Bandit and Gitleaks on every release.
 
 ## Testing and release engineering
 
-The test suite is ~11,100 methods across 545 files, and the real gate runs the
+The test suite is ~20,000 methods across ~1,100 files, and the real gate runs the
 *entire* suite three times — on the JSON backend, on SQLite, and against a real
 PostgreSQL — because the cross-backend bugs are the ones that reach production.
-Postgres is the enterprise default and was, until v7.0.0, run by no gate at
+Postgres is the enterprise default and was once run by no gate at
 all: the tests written for it skipped themselves when no server was present,
 which reads as a pass. `RP_PG_REQUIRE` / `PG_STRICT` now make that skip a
 failure, so the gate cannot go green by declining to test. (Production CI adds

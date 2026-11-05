@@ -15,6 +15,11 @@ sortable, filterable table.
   check set pushed to the agent, so the agent stops evaluating it (and, for
   guard checks, stops quarantining), and any open alert it raised is resolved.
 - *Hide muted* and *hide unmonitored* default ON.
+- **Alerts for the same problem** — a failing check whose host has alerts for the same kind of problem says so beside
+  its output: **Alert open**, **Alert resolved, still failing** (someone closed the alert and the host still
+  reports it) or **Alert resolved, waiting for the host**. A bar above the table links to
+  [Problems](problems), which lists each problem once across Alerts, Needs Attention and Checks. The API adds
+  `problem` to those checks on `GET /api/checks?problems=1`.
 - **Remediate** *(v6.3.0)* — every failing (non-OK) row has a wrench button
   that generates a host-scoped remediation runbook through the AI advisor:
   step-by-step fix instructions with verification steps, built from the
@@ -53,7 +58,13 @@ sortable, filterable table.
     is always worth reporting, whereas an unencrypted Linux root is the norm.
     A host whose agent cannot see device-mapper reports nothing either way,
     rather than being reported as unencrypted: being unable to look is not a
-    finding. `secure_boot` (UEFI Secure Boot) is opt-in on the same grounds,
+    finding. Since 7.5.0 the firewall row raises an alert when a host turns up
+    with no active ruleset (`linux_firewall_off`), and so does the encryption
+    row when its setting is on (`linux_encryption_off`). Each clears itself
+    when the host is fixed, and switching *Disk encryption checks* off clears
+    the open encryption alerts. The first heartbeat after the upgrade raises
+    one alert for every Linux host that has no active firewall; mute the event
+    for a host (or route the *Firewall* kind elsewhere) if that is by design. `secure_boot` (UEFI Secure Boot) is opt-in on the same grounds,
     under *Secure Boot checks* — out-of-tree kernel modules such as ZFS, NVIDIA
     or VirtualBox will not load under Secure Boot unless you enroll their
     signing key, so switching it off is a routine decision rather than an
@@ -61,6 +72,11 @@ sortable, filterable table.
     container, a virtual machine without UEFI firmware — stays silent whichever
     way the setting is left. The state still appears on the host drawer as a
     plain fact; the setting controls the check and the advisory finding.
+- **Certificate files** — the certificate files the host's own services read. The `cert_files` row is critical when a file has
+  expired, a warning when one expires inside the window (**Cert-file expiring (days)**, 21 by default) and green otherwise. A host
+  that reported no files shows no row, and the system CA bundle is left out. The **Certificate file expiry** setting turns the row
+  off with the alert, the risk factor and the rest; see [certificate files](tls-monitor#certificate-files-on-your-hosts)
+  *(7.5.0)*.
 - **Custom checks** — server-side process/port checks and agent-side
   file/journal/log checks defined in the Check catalog.
 - **Custom scripts** — a [custom script](custom-scripts) whose exit code

@@ -13,12 +13,14 @@ not the ticket system is enabled.
 
 | Field | Notes |
 | --- | --- |
-| **Name** | Required. |
+| **Name** | Required, up to 120 characters. |
 | **Role** | e.g. *Network admin*, *On-call*, *Vendor support*. |
 | **Company / team** | The organisation or internal team. |
 | **Email** | Click to start a message. |
 | **Phone** | Click to dial on a device that supports `tel:` links. |
-| **Notes** | Anything else worth remembering. |
+| **Notes** | Anything else worth remembering, up to 2,000 characters. |
+
+The directory holds up to 2,000 contacts.
 
 ## Using it
 
@@ -30,5 +32,9 @@ not the ticket system is enabled.
 
 Everything is stored on your own server alongside the rest of RemotePower's state —
 no external address-book service is involved.
+
+## With multi-tenancy
+
+The contacts belong to the organisation that runs the installation. With tenant isolation on, only users of the default tenant can open or change them. Users of every other tenant are refused, and the dashboard leaves them out of its summaries.
 
 See also: [Built-in ticket system](ticket-system) · [CMDB & documentation](cmdb).

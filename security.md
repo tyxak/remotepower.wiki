@@ -33,22 +33,25 @@ shipped configuration with nmap, nikto, nuclei and wapiti; and runs the full
 test suite on every storage backend. The write-ups for the last three releases
 are kept:
 
-- security-review-7.4.0 — the changes in a polish
-  release plus a whole-project sweep: eleven issues, among them an ignore list shared by every tenant, a
-  syslog line that took the server 165 ms to read, and a new alert that would have
-  named one tenant's attackers to another, all caught before release.
-- security-review-7.3.0 — scoped to the edge feeds
-  and the blocklist: twenty-three issues across the new edge code and the rest of the
-  product (a stored session hash that worked as a session, an IPv6 zone id that
-  reached a root shell, second-factor guesses without a lockout, routes that
-  answered 500 to a body of the wrong type), the scan tools run against the shipped
-  nginx configuration, and what each reported, all caught before release.
-- security-review-7.2.0 — scoped to the log sensor:
-  eight issues in an agent that reads logs an attacker can write to, and the
-  server that turns them into public reports, all caught before release.
+- security-review-7.5.0 — a second read of the whole product, for rules the code applied in most
+  places and missed in one or two: fifteen medium issues, twenty-one low ones and three informational ones, all of them fixed.
+  Among them are four-eyes approval that a dozen paths skipped, restores that asked for no sign-in, playbook content shown
+  to every role, a decoy-file channel that a Mac asking for signed commands did not refuse, and a self-update that could
+  install a cut-off agent. It has the scans, the run over every route, the mutation checks, and what is left.
+- security-review-7.4.9 — the release in which the whole project was reviewed, not only
+  what changed: five high issues, seventeen medium ones and twelve low ones, all of them fixed. Among them are a host's
+  watched services that any signed-in role could rewrite, three flaws in the Linux agent, the app server running as root
+  in the Docker image, tenant administrators reaching instance-wide operations, and a tenant's users reading the
+  operator's tickets and invoices. It has the scans, the run over every route, the mutation checks, and what is left
+  and how big it is.
+- security-review-7.4.8 — a patch release: one low issue, a stored sensor, drive or
+  GPU reading, or a sensor limit, too big for a float that answered 500 to everyone on the Thermal page, and a check
+  that nothing a host sends or apt prints reaches a command, that a limit or a time of the wrong kind never reaches a
+  page, and that no route, permission or dependency changed, with the scans and the mutation checks behind them.
 
-Each review found real defects, and every one of them was fixed before the
-release went out.
+Each review found real defects. The high and low ones were fixed before the
+release went out; a medium one that was too big for the release is named in the
+review, with its size, under "Open".
 
 The **Security → Firewall** page (view/edit
 nftables/iptables/ufw/firewalld rules and fail2ban jails), is safe by
@@ -86,6 +89,14 @@ The trust boundary around the agents and the secrets store:
 - **Login banner / security notice.** An optional plain-text notice shown above
   the sign-in form (for example "Authorized use only. Activity is monitored."),
   surfaced before authentication.
+- **No root in the Docker image's app tier.** The container entrypoint starts as
+  root because it has to give the data volume to `www-data`, write the nginx
+  settings and generate the CA. From 7.4.9 it starts the app server, the
+  scheduler and the push, SSH-gateway and web-terminal daemons as `www-data`
+  (the user a bare-metal install uses), with no capabilities and no root group;
+  only the nginx master stays root, as in the Debian package. The entrypoint
+  stops if `setpriv` is missing. If you use `docker exec` to run something that
+  writes to the data volume, add `-u www-data` so it leaves no root-owned files.
 
 Every outbound feature — integrations, DNS providers, AI providers, web-push and
 the monitors — reuses the same connect-time SSRF guard (loopback / link-local /
@@ -167,7 +178,7 @@ the extended subsystems (WebTerm handshake, CMDB vault, LDAP, TOTP, API keys, AI
 provider, Proxmox/OPNsense/RouterOS integrations, SSRF-guarded outbound calls,
 backup/restore, host-config, and the RBAC scope model). The full reviews live in
 `docs/security-review-*.md`; the latest is
-security-review-7.4.0. The codebase is also
+security-review-7.4.8. The codebase is also
 scanned with a combined **SAST + DAST** pipeline (see *Security testing* below):
 CodeQL reports zero in both languages under the configuration production runs,
 Bandit reports nothing new against its baseline and no high-severity finding,
@@ -354,7 +365,7 @@ RemotePower is reviewed and scanned on an ongoing basis:
 
 - **Manual security reviews** of the server and agent every release
   (see the `docs/security-review-*.md` files; latest:
-  security-review-7.4.0).
+  security-review-7.4.8).
 - **SAST** — **CodeQL** with GitHub's query suites (also run on every push),
   [Bandit](https://bandit.readthedocs.io/), [semgrep](https://semgrep.dev/),
   [gitleaks](https://github.com/gitleaks/gitleaks) and an undefined-name check.
