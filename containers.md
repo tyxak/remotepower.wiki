@@ -214,6 +214,30 @@ passed a check yet.
 - The **unhealthy** badge on a container in the host's container list carries the same text as a tooltip,
   with the number of failed checks in a row *(7.5.0)*.
 
+**Log lines in the alert** *(8.0.0)* are off by default. The failing check says why the check failed; the container's own log often says
+why the program did. Under **Monitoring → Tuning → Log lines in an unhealthy container's alert** (or the config key
+`container_alert_log_lines`, a whole number from 0 to 10) you choose how many of the container's last log lines ride with the alert:
+
+```text
+serverbox: container "web" (docker) is unhealthy (3 failed checks in a row)
+→ curl: (7) Failed to connect to localhost port 8080
+Last 3 log lines:
+2026-11-07T10:01:02Z error: upstream connect refused 10.0.0.5:5432
+2026-11-07T10:01:07Z error: upstream connect refused 10.0.0.5:5432
+2026-11-07T10:01:12Z warn: giving up after 3 retries
+```
+
+- With 0 the agent runs no `docker logs` and nothing is sent. With a number, the agent reads the lines of an unhealthy container only,
+  for eight containers per report at most, with `docker logs --tail`. Podman works the same way.
+- Lines of 200 characters at most, 1,500 characters in all. Obvious passwords and tokens (`password=…`, `Authorization: Bearer …`,
+  the password in a URL) are masked on the server. That is a help, not a guarantee: a log can hold other private text, and the lines go
+  wherever the notification goes (the chat message, the e-mail, the webhook body, push), so look at what your containers log before you turn
+  this on. They are not kept in the Alerts list or the activity feed.
+- The number comes from the server's setting, not from what an agent sends. An agent that sends lines while the setting is 0 has them
+  dropped. Only a Linux agent reads the setting; the key is `container_log_lines` in the heartbeat answer.
+- The webhook payload of `container_unhealthy` gains `log`, a list of the lines, when the setting is above 0. The alert row in the Alerts
+  list keeps `output` and the rest as before, and no `log`.
+
 Webhook payload of `container_unhealthy` (`container_healthy` carries the same keys without `output` and `health_streak`):
 
 ```json
@@ -496,6 +520,46 @@ The agent inspects a container once, when it first shows up, because its run opt
 keeps the answer for as long as the container is listed. It sends facts, not the record: never the environment, the
 labels or the command. A Kubernetes pod is not audited. `GET /api/containers/audit` lists the findings (`?min=critical|high|medium|low`,
 `?q=` to filter) and `PUT /api/devices/{id}/container-audit` accepts or takes back one (administrators).
+
+## Automatic image updates *(8.0.0, off by default)*
+
+The **Image updates** tab lists the images whose registry digest has moved, and its **Update** button pulls and recreates the compose project on a host.
+The **Automatic updates** card under the table can do that for you, for the images you list, and checks that it worked.
+
+- **Mode.** **Off** is the default and does nothing. **Shadow** records what it would have updated and queues nothing, so you can read the receipts for a
+  few days first. **On** queues the update.
+- **The list.** Nothing is updated unless it matches. **Images that may be updated** takes one pattern per line (`ghcr.io/your-org/*`, `linuxserver/*`),
+  compared with the image and tag as the table lists them; `*` and `?` match anything and the case does not matter. **Never update** wins over it. **On**
+  needs at least one pattern.
+- **A project is updated whole.** One compose project can hold several images, and the command pulls all of them. A project with an outdated image that is
+  not on your list is left alone, and the card says which image held it back.
+- **When.** The sweep looks every five minutes. **Only start inside this time period** takes one of the time periods of Settings (blank means any time; a
+  period that was deleted counts as closed). **Hosts per run** (1 to 10, default 2) limits how many projects one sweep starts, and a host that is offline,
+  an agentless host, and a host that is in maintenance mode or quarantined are skipped and tried again later.
+- **Once per release.** A project is updated once for each set of registry digests. If it fails, nothing retries it until the registry ships a newer image.
+- **Approval.** The command is the one the Update button queues, so it goes through the same checks. When change approval holds `compose`, the update is
+  parked as a confirmation for a second admin, asked for once, and followed: approval starts the clock, a rejection or an expiry ends it.
+- **The check.** After **Check the result after** minutes (5 to 120, default 10), and only from a container report that came after the update was queued,
+  the sweep looks at the containers of the project. **Updated** means they run the new image, are running and are not failing a health check or restarting
+  in a loop. Otherwise the receipt says **Not updated** (a container still runs the old image), **Unhealthy**, or **Not verified** (no usable report after 30
+  more minutes), and an `image_autoupdate_failed` alert is raised, once, with the host, the images and the reason. The container
+  alerts that already exist say that a container is unwell; this one says why it happened now.
+- **Rolling back** *(a separate option, off by default)*. **Roll back an update that leaves a container unhealthy** acts when the check finds the receipt **Unhealthy**: the
+  agent puts the project back on the images it ran before and starts it without pulling. The agent notes those images each time it runs an update that changes something,
+  so while the option is on, only a host whose agent says it can do this is updated, and the card says so for the others. The rollback is a command like the update: it
+  waits for a second admin when change approval holds `compose`, and maintenance mode and quarantine refuse it. A refused rollback is not tried again: the receipt says
+  **Rollback failed** and an alert is raised. After the same wait as for the update, the sweep reads the host's report. **Rolled back** means the containers run the image
+  they ran before and are running; **Rollback failed** means they still run the new image, the old image fails as well, or the host reported nothing. The update is not tried
+  again until the registry ships a newer image. What it cannot do: the old image has to still be on the host (`docker image prune` removes it, and the agent then refuses and
+  says so), it does nothing when anything else changed the project after the update, it leaves an image pinned by digest alone, and it does not roll data back, so a database
+  the new version changed stays changed. It points the image's tag back at the old image, so another project on the same host that uses that tag gets the old image the next
+  time it is recreated. The same step is a button too: **Roll back** in the host's docker compose dialog (the host's menu, **docker compose**) puts the project that is picked
+  back on the images it ran before its last update, whoever or whatever updated it. It asks first, it needs the **containers** permission and goes through approval,
+  maintenance mode and quarantine like every compose action, and it is refused when the host's agent does not say it can roll back.
+- **Who.** The policy is the platform operator's, because it decides what an unattended loop may do to every host. Switching it on, or changing a policy that
+  is on, asks for a fresh sign-in. Every save and every update is a line in the audit log (`image_autoupdate_set`, `image_autoupdate_queued`, and for a rollback `image_autoupdate_rollback_queued` and `image_autoupdate_rolled_back`).
+
+`GET /api/image-updates/auto` returns the policy, the recent receipts (newest first), what the policy would do now and the time periods; `POST` saves the policy.
 
 ## What's not captured
 

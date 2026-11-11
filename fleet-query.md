@@ -7,11 +7,16 @@ leave empty are ignored.
 Fill in the criteria, click **Run**, and read the table. Click a column heading to sort. Click a host
 name to open its timeline.
 
+The criteria sit in the six groups of the table below. **Identity** is open when you arrive. A group
+that holds a value shows how many next to its name, so a closed group does not hide a filter that is
+on, and applying a saved query opens the groups it fills. **Clear criteria** empties every box and
+leaves the groups as they are.
+
 ## What you can filter on
 
 | Family | Criteria |
 | --- | --- |
-| Identity | Group, Tag, OS contains, Kernel contains, Platform contains (for example `debian` or `arm64`), Agent version contains, Pkg manager (`apt`, `dnf`, `pacman`), **Has package** |
+| Identity | Group, Tag, OS contains, Kernel contains, Platform contains (for example `debian` or `arm64`), Agent version contains, Pkg manager (`apt`, `dnf`, `pacman`), **Has package**, **Runs app**, **Talks to**, **Detection** |
 | State | Online, Monitored, Agentless, Quarantined, Offline for more than N days, Uptime over or under N days, Cores over or under N |
 | Patching | Pending updates over N, **Security updates** over N, Reboot required, Kernel outdated, 3rd-party updates pending, Integrity (agent file verified, mismatch or unknown), **CVE (crit+high)** at least N |
 | Resources | Busiest disk %, Memory %, CPU %, Swap %, Load (1 minute), busiest Inode %, File descriptors %, Conntrack % |
@@ -22,6 +27,12 @@ Notes:
 
 - **Has package** matches part of a package name. The table then gets a **Matched package** column
   with the installed version (up to three matches per host).
+- **Runs app** matches part of the name of an app the Linux agent found on the host (`jelly` finds Jellyfin). It is the
+  same finding as **Discovered on this host** in the host's drawer; see [app-discovery](app-discovery).
+- **Talks to** matches the hosts that have a connection, in their last [Traffic](traffic) sample, to an address that contains your text (`10.0.2.`), to that port
+  number or service name (`443`, `https`), or by a program that contains it (`nginx`). The field is there, and answers, only while the Traffic module is on.
+- **Detection** matches the hosts that have a finding of the last [Detections](detections) sweep whose rule, sentence, address, program or severity contains your text
+  (`shell`, `critical`, `203.0.113.`). The field is there, and answers, only while the Detections module is on.
 - **CVE (crit+high)** counts the way the dashboard does: a finding you accepted as a risk is left
   out, and with the [CVE count option](cve#counting-only-what-an-update-can-fix) on, so is every
   finding no update can clear.
@@ -69,7 +80,7 @@ matching hosts.
 ## API
 
 `GET /api/fleet/query` takes the same criteria as query parameters (`group`, `tag`, `os`,
-`version`, `has_package`, `online`, `pending_gt`, `security_gt`, `cve_min`, `disk_gt`,
+`version`, `has_package`, `app`, `online`, `pending_gt`, `security_gt`, `cve_min`, `disk_gt`,
 `firewall_off`, `encryption_off`, `ssh_weak`, and so on). Add `format=csv` or `format=xml` to download instead of JSON. Saved
 queries are under `/api/query/templates`. See [api](api) for authentication.
 

@@ -175,7 +175,7 @@ bursts. See [wsgi](wsgi) for the full worker-model writeup.
 
 ### The out-of-band maintenance scheduler (v5.5.0, default on)
 
-RemotePower runs about 77 maintenance sweeps (the `run_*_if_due` family and its
+RemotePower runs about 79 maintenance sweeps (the `run_*_if_due` family and its
 siblings). Left in-process they'd
 **piggy-back on request traffic** — convenient on a single node, but it means
 (a) no traffic ⇒ no maintenance, (b) every request makes dozens of "is it due?" DB
@@ -511,6 +511,11 @@ tenant name and accent colour shown to that tenant's users after login can be
 overridden. This is the one tenancy endpoint a tenant's **own admin** may call
 (for their own tenant only) — it is a self-service white-label knob, not a
 platform-operator concern.
+
+In the page, a platform superadmin clicks **Branding** on the tenant's row in
+**Settings → Security → Tenants**. A tenant's own admin finds **Your tenant's
+branding** under the installation's Branding in **Settings → General**. Both open
+one dialog with the name and the accent. For a script, the same thing over the API:
 
 ```bash
 curl -sS -X PUT https://rp.example.com/api/tenants/tn_8kQ2v1Ab/branding \

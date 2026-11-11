@@ -123,6 +123,55 @@ Open a chat and ask: *"What hosts are in my RemotePower fleet?"*
 
 The host should show a "tool use" indicator and return a list of your hosts.
 
+## The hosted endpoint (read-only, off by default)
+
+The local bridge above runs on your laptop. RemotePower can also answer the Model Context Protocol itself, at `POST /api/mcp`, so an AI host that
+can send a custom header connects straight to the server with no file to copy. It is **read-only**, and it is **off** until you switch it on:
+**Settings → Advanced → Optional modules → MCP endpoint**. While it is off the address answers 404.
+
+Make an API key as in step 1 and give it the role `Viewer`. The key's own limits apply to the endpoint exactly as they apply to the dashboard:
+its host scope, its allowed addresses, its expiry and its rate limit, and a tenant sees only its own hosts. The endpoint holds no permission of
+its own. Each question a tool asks runs as an ordinary read of the REST API, as that key, in the same checks that serve the dashboard. Every
+message counts against the key's rate limit, and a tool that reads a host's page counts the read as well.
+
+| Host | How to connect |
+|---|---|
+| Claude Code | `claude mcp add --transport http remotepower https://your-server/api/mcp --header "Authorization: Bearer YOUR-KEY"` |
+| Cursor | In `mcp.json`: `{"mcpServers": {"remotepower": {"url": "https://your-server/api/mcp", "headers": {"Authorization": "Bearer YOUR-KEY"}}}}` |
+| VS Code | In `.vscode/mcp.json`: `{"servers": {"remotepower": {"type": "http", "url": "https://your-server/api/mcp", "headers": {"Authorization": "Bearer YOUR-KEY"}}}}` |
+
+A host that only offers a sign-in screen for connectors (the connector lists of Claude.ai and of Claude Desktop expect OAuth) cannot use it, because the
+endpoint takes a key and offers no OAuth. Use the local bridge there.
+
+**What it offers.** Sixteen tools: every read tool of the bridge, with the same names, descriptions and arguments. `list_alerts`, `get_attention`,
+`list_devices`, `get_device`, `get_services`, `get_containers`, `get_cves` and `get_patches` answer the questions about the fleet; `get_journal`,
+`get_drift`, `get_recent_commands`, `get_runbook`, `get_tls` and `get_snmp_data` read one host's page or a list; `search_devices` filters the host
+list; `search_fleet` asks the knowledge index. The five write tools are not offered over HTTP: they act on the fleet, and the confirmation and
+attribution they carry belong to the local bridge.
+
+`search_fleet` is the one tool that makes a POST, because the knowledge-index search takes its question in a body. It only reads, the endpoint allows
+that one path and no other, and it is the caller's own request through the same checks as every other read. The index is not split by host or tenant,
+so it answers only a caller with full access (not a tenant's user, and not a key confined to some hosts) and only while the index is switched on under
+**Settings → AI assistant**; anyone else gets the search's own refusal as the tool's answer.
+
+Journal lines and command output go to a model, so a password or a token written as `name=value`, as an option (`--token abc`) or as a bearer header is
+masked as `***` before it leaves. This is best effort: free text can still hold other private data. A tool answer is
+cut when it is longer than 60,000 characters, from the end, and says so.
+
+**What it does and does not do.** It answers one JSON-RPC message with one JSON answer (the plain form of the streamable HTTP transport). It issues
+no session, streams nothing and sends nothing on its own, so `GET /api/mcp` and `DELETE /api/mcp` answer 405. It speaks protocol versions
+`2025-06-18`, `2025-03-26` and `2024-11-05`. A request that comes from another web page (it carries an `Origin` that is not this server's) is refused
+by the same check that guards every other POST.
+
+**What it was checked with.** The official Python client (the `mcp` package, 1.23.3) against the demo data: it negotiates `2025-06-18`, lists the sixteen tools and
+reads hosts, with the whole fleet and with a key confined to a group. No other AI host was connected. While the module is off the address answers 404, and that client
+reports it as `Session terminated`.
+
+**What is recorded.** Each `tools/call` is a line in the audit log (`mcp_http_call`) with the tool and its arguments, under the name of the key's
+user. The key itself is not written anywhere.
+
+**Behind a proxy.** The proxy must pass the `Authorization` header on. The shipped nginx configuration does.
+
 ## Available tools
 
 **21 tools — 16 read, 5 guarded write.** Each takes a small JSON arguments
@@ -316,7 +365,7 @@ logs.
 
 ## A note on the protocol
 
-The server speaks MCP version **`2024-11-05`** over stdio. It offers tools only,
+The local bridge speaks MCP version **`2024-11-05`** over stdio. The hosted endpoint is described above. It offers tools only,
 not resources or prompts. The server will move to a newer version when a host
 needs one.
 

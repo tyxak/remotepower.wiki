@@ -24,7 +24,7 @@ and its API accepts nested AND/OR/NOT conditions.
 The page builds a flat AND list because that covers most questions. For OR and NOT, call the API
 (see [API](#api)); the same engine runs both.
 
-## The ten entities
+## The thirteen entities
 
 The page lists them by these names.
 
@@ -40,6 +40,9 @@ The page lists them by these names.
 | `alerts` | alert | "every open critical on hosts in the prod group" |
 | `attackers` | (source address, attacked host) | "which known-abusive addresses are hitting the web tier, and are they blocked" |
 | `gateway_sessions` | finished SSH-gateway session | "who reached the database hosts through the gateway this week" |
+| `apps` | (host, app the agent found on it) | "which hosts run Jellyfin, and which of those listen on loopback only" |
+| `traffic` | (host, direction, remote address, port, program) | "which hosts talk to an address they never used before, and how much do they send it" |
+| `detections` | (host, finding of the last Detections sweep) | "which hosts have a critical finding, and which rule found it" |
 
 ## Conditions
 
@@ -254,6 +257,33 @@ those two columns are empty.
 Finished [SSH gateway](sshgw) sessions. Visible to admins and auditors, the
 same people who see the session list on the gateway page; for every other role
 the entity returns no rows.
+
+### `apps`
+
+`device_id`, `device_name`, `app`, `name`, `kind`, `port`, `scope`, `via`, `container`, `source`.
+
+The apps the Linux agent found on each host (see [app-discovery](app-discovery)), one row per host and app. `app` is the
+catalog id (`jellyfin`), `scope` says whether the port is open to the network or to loopback only, and `via` says what gave the app
+away: a process, a container image, a service or a port. `source` is `agent` for a host whose agent reports apps and `server` for an
+older agent, where the server works them out from the ports and containers it did report. Agentless hosts have no rows.
+
+### `traffic`
+
+`device_id`, `device_name`, `direction`, `address`, `scope`, `port`, `service`, `program`, `connections`, `sent`, `received`, `new`, `watched`, `state`, `sampled_at`.
+
+What each Linux host's connections moved at its last sample (see [traffic](traffic)), one row for each direction (`in` or `out`), remote address, service port and
+program. `scope` is `public`, `private` or `link-local`, `sent` and `received` are bytes since the sample before, `new` says the host first used the public address after
+its baseline hour and within the last day, and `watched` says whether any watch list entry matches the row, never which one. `state` is `reporting` or `stale` and
+`sampled_at` the time of the sample. Hosts with no sample, agentless hosts and retired hosts have no rows. The entity is listed, and answers, only while the Traffic module
+is on.
+
+### `detections`
+
+`device_id`, `device_name`, `rule`, `rule_title`, `severity`, `detail`, `address`, `port`, `program`, `raised_at`, `monitored`.
+
+What the last [Detections](detections) sweep found, one row for each finding. `rule` is the rule's id (`interpreter_egress`) and `rule_title` its name, `severity` is the one the
+rule found, `detail` is the sentence of the alert, and `raised_at` is empty for a finding that was held back or has not been raised yet. A host shows its five worst findings. The
+entity is listed, and answers, only while the Detections module is on.
 
 ## Saved queries
 

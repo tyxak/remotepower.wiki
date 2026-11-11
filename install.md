@@ -43,6 +43,10 @@ hours. The **Enroll host** window also shows a 6-digit PIN that expires after 10
 for installers that ask for one. (Windows details, service control, and the offline
 `install-windows.ps1` script: [windows-client](windows-client).)
 
+**Guide me.** The **Enroll host** window has a **Guide me** button that asks one thing at a time: the type of host, then a group, tags and the
+networks the install may come from, then the command, and it tells you when the host has checked in and what it got. See
+[wizards](wizards).
+
 **A server with its own certificate authority** (the Docker default) has a
 certificate no host trusts on its own, and `wget -q` fails without a word. When
 the server has its own CA, **Quick install command** adds a second line for Linux
@@ -223,6 +227,12 @@ sudo certbot --nginx -d demoremote.example.com
 ```
 
 This creates a separate vhost with its own data directory (`/var/lib/remotepower-demo/`) and its own `remotepower-wsgi-demo` gunicorn process on a second port, sharing the app code. `RP_READ_ONLY=1` is set per vhost. Visitors log in as `demo` / `demo` and can browse everything, but changes get a friendly 403 message. Your production install is untouched. The vhost seeds a set of fake homelab hosts that use the unallocated `.lab` TLD, and refreshes them on a timer. Add `--postgres` to give the demo its own PostgreSQL database; without it the demo uses flat JSON. With `--postgres` the refresh timer has nothing to write to, so the hosts are seeded once and read as offline about half an hour later.
+
+The demo opens in the Pilot look with the B612 typeface, so a visitor sees the newer interface first, on the sign-in page too. Visitors can still pick Classic and the system font in My Account, but the demo is read-only, so a choice lasts only until the page is reloaded. Add `--classic` to leave both defaults off.
+
+The refresh timer sets the two defaults each time it runs. It runs `packaging/seed-demo-data.py` from the checkout you installed from, and for `/var/lib/remotepower-demo/` that script picks Pilot and B612 when the unit passes no `--look` or `--typeface`. A demo installed before these defaults changes at its next refresh once that checkout is updated (`git pull`, and the code update you already run); you do not need to run the installer again. Run it again only to change what the unit passes, for example to add `--classic`. An nginx vhost that is already there is kept as it is when you run the installer again, so the 443 block that certbot added stays; add `--rewrite-vhost` to write it again.
+
+Check that the unit exists with `systemctl cat remotepower-demo-seed.service`. A demo installed before the unit was added has none, and nothing re-seeds it. Run the seeder by hand from a whole checkout, as the user the demo's service runs as, for example `sudo -u www-data python3 packaging/seed-demo-data.py --data-dir /var/lib/remotepower-demo --apply --quiet`. The seeder reads `server/cgi-bin/traffic.py` beside it, so it needs the checkout and not a copy of the one file, and that user has to be able to read the checkout. Running the installer once adds the unit too.
 
 ### Docker (one-liner alternative)
 

@@ -41,6 +41,11 @@ makes it run sooner. Two consequences:
 
 ## Enable it
 
+**Guide me.** **Settings → Advanced → Agent push channel** has a **Guide me** button. It checks that
+the daemon answers, switches the channel on, and waits for the first agent that uses it, which shows a
+small bolt in the host list. If nothing connects after five minutes it says what to look at (the agent
+host needs `python3-websockets`). The steps below are the same thing by hand.
+
 **On a fresh install it's already installed — flip one switch.** As of v6.1.1
 both `install-server.sh` and the Docker image install and start the push daemon
 by default (opt out with `--no-push` / `RP_WITH_PUSH=0`), and nginx already
@@ -98,7 +103,8 @@ steps:
    this open, it logs every connect/disconnect.
 2. Enable the toggle (above) and save. Click **Test daemon connection**
    right next to it — this is a TCP-reachability check from the server to
-   the daemon's own port (8766 by default). It confirms the daemon is
+   the daemon's own port (8766 by default; if you moved the daemon, set
+   `RP_PUSH_PORT` to its port in the server's environment). It confirms the daemon is
    running and its port is up; it does **not** prove nginx is proxying
    `/api/push/connect` correctly or that a real host can authenticate.
 3. An agent only picks up `push_enabled: true` on its *next* heartbeat (up
@@ -115,6 +121,14 @@ steps:
    that latency on vs. off is what actually proves the nudge is doing its
    job — a successful connection alone only proves the WebSocket path
    works.
+
+### Which hosts are connected *(8.0.0)*
+
+A small bolt beside a host's name, in the host table, on its card and in the header of its drawer, means its agent holds the push channel open right now. The agent says so
+on every heartbeat once its listener has started (`push_connected`), and the bolt shows while that word is fresh: three polls of the host's own interval, and never less
+than three minutes. A host that is offline, an agentless host, a Windows or macOS host (they do not use the channel) and a host whose agent does not say so have no bolt.
+The bolt is what the agent itself sees, an open WebSocket, so a connection that a firewall drops silently takes up to the keepalive timeout (about 40 seconds) and one poll to
+disappear. It is the quick way to see which hosts the channel reaches, before you compare command latency as described above.
 
 ## Auth model
 

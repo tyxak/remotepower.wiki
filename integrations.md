@@ -31,6 +31,8 @@ You see the result in two places:
    address guard still applies. Only certificate verification is relaxed.
 4. Click **Test** to probe it at once, then **Save integrations**.
 
+**Guide me**, next to **Add**, does the same in steps: pick the service from a searchable list, give the address and the fields, see it answer, and add it (see [wizards](wizards)).
+
 Saved secrets are never sent back to the browser. The form shows "set" and a blank
 box keeps the stored value. Only admins can change the configuration. The **Poll
 interval (s)** box sets the cadence (60 seconds at least, 300 by default), and the tick
@@ -103,6 +105,49 @@ connector's own status is.
 A breach raises `integration_metric_alert`, once, and `integration_metric_recovered` resolves
 it when the value is back within bounds. Two rules on one integration do not clear each other.
 
+## What changed in 8.0.0 for seven connectors
+
+Each was read against the product's own API documentation or source, and checked against
+fixtures built from it, not against the product.
+
+- **Pi-hole** gives its session back. Pi-hole v6 holds at most 16 API sessions by default
+  (`webserver.api.max_sessions`), a session that is not ended lives for 30 minutes
+  (`webserver.session.timeout`), and a login is denied when they are all taken. The connector
+  and the DNS-blocker control logged in on every call and never ended the session, so a poll
+  every minute used up the seats and the web login with them. Both now end it with
+  `DELETE /api/auth` as soon as they have read, and the control uses one session for a change
+  and for the answer it reads back.
+- **Immich** reads how full the disk under the library is (`GET /api/server/storage`; 80%
+  warns, 90% is critical) and the job queues (`GET /api/queues` from 2.4.0, `GET /api/jobs`
+  before). The failed-job count is shown and does not change the status, because a failed
+  job stays counted until somebody clears it. The key needs `server.about` and
+  `server.statistics` as before, plus `server.storage` and `queue.read` (`job.read` before
+  2.4.0) for the new readings; a key without them gets the old answer.
+- **Proxmox Backup Server** reads datastore errors, mount state, bad chunks and the tasks that
+  failed in the last day, and shows a fill forecast only when it is in the future. See
+  [backups](backups#proxmox-backup-server).
+- **Paperless-ngx** reports its own health. The tile only counted documents and could never
+  be anything but OK. It now also reads `GET /api/status/`: a database, redis or celery in
+  error is critical, and a celery that no worker answers, a search index, classifier, sanity
+  check or LLM index in error, or migrations that were not applied is a warning. A classifier,
+  sanity check or LLM index that has not run yet (a new install) is not a problem. Paperless
+  answers that route only to a staff or superuser account or one with the
+  `view_system_monitoring` permission, and a plain-text 403 otherwise: the counts still show
+  and the detail says what the token's user needs.
+- **Syncthing** shows its own error list (`GET /rest/system/error`, the red banner of its
+  page) as a warning with the number and the newest message. Folder states are not read:
+  Syncthing documents `/rest/db/status` as an expensive call.
+- **ESPHome** counts the nodes that do not answer (`GET /ping`), says so in the detail and
+  does not alert on it, because a node that sleeps is offline most of the time. The built-in
+  ESPHome dashboard has been removed from ESPHome; **ESPHome Device Builder** replaced it and
+  keeps `/devices` and `/ping` for compatibility (its authors mark them deprecated), so the
+  connector works against either. It also takes a user name and password now, sent as HTTP
+  Basic, for a dashboard that has them set.
+- **Grafana** counts the alerts firing now when the token may read alert instances
+  (`GET /api/alertmanager/grafana/api/v2/alerts`; only *active* alerts that are not silenced or
+  inhibited count) and names up to three of them. Any firing alert makes the tile a warning.
+  Without a token, or with one that may not read them, the tile is what it was.
+
 ## Security model
 
 - Every outbound request goes through RemotePower's **address guard**: the target
@@ -131,7 +176,7 @@ RemotePower ships connectors for these. You can add your own (see below).
 | DNS | **Pi-hole** (v6), **AdGuard Home** |
 | Storage and NAS | **TrueNAS** (CORE and SCALE), **Unraid** |
 | Virtualization and orchestration | **Kubernetes / k3s**, **VMware vSphere / ESXi / vCenter**, **Red Hat OpenShift**, **VMware Cloud Director**, **Proxmox Backup Server** |
-| Network | **UniFi Network** |
+| Network | **UniFi Network**, **Tailscale**, **Headscale**, **Cloudflare Tunnel** |
 | Reverse proxy and certificates | **Traefik**, **Nginx Proxy Manager**, **Caddy** |
 | Observability | **Netdata**, **Grafana**, **Uptime Kuma**, **RemotePower (peer instance)**, **Prometheus** (a PromQL query), **Prometheus exporter** (a `/metrics` scrape) |
 | Security and EDR | **Wazuh**, **CrowdStrike Falcon**, **SentinelOne**. Each reports the hosts it protects, and `GET /api/edr/coverage` cross-references them to name the hosts with no EDR at all (see [edr-coverage](edr-coverage)) |
@@ -153,18 +198,20 @@ the browser, on purpose, so a stolen session cannot add code. See
 - **API token or key** (bearer or header): TrueNAS, Unraid, Home Assistant,
   Kubernetes, OpenShift, Jellyfin, Plex, Immich, SABnzbd, Sonarr, Radarr, Prowlarr,
   Lidarr, Readarr (the Servarr entry too), Bazarr, Overseerr/Jellyseerr, Paperless-ngx,
-  Syncthing, OctoPrint, SentinelOne, the RemotePower peer. Optional for Netdata, Grafana,
+  Syncthing, OctoPrint, SentinelOne, Tailscale, Headscale, Cloudflare Tunnel, the RemotePower peer. Optional for Netdata, Grafana,
   Gitea/Forgejo and GitHub.
 - **Token ID and secret**: Proxmox Backup Server. **Client ID and secret**: CrowdStrike Falcon.
-- **Username and password** (Basic or a login): AdGuard Home, UniFi, vCenter, Cloud Director,
+- **Username and password** (Basic or a login): AdGuard Home, vCenter, Cloud Director,
   Nginx Proxy Manager (an email), NZBGet, Nextcloud, qBittorrent, Homebridge, Wazuh. Optional
-  for Traefik and Transmission. Pi-hole and Deluge take a password only.
+  for Traefik and Transmission. Pi-hole and Deluge take a password only. **UniFi** takes an API
+  key (below) or, for the older login, a username and a password.
 - **Application password**: WordPress (optional; it unlocks the login list).
 - **Optional Basic or bearer**: Prometheus and Prometheus exporter. A user name and a password
   send Basic auth, a password alone is sent as a bearer token, and leaving both empty suits a
   server on your LAN with no login.
 - **No credential**: Caddy, Uptime Kuma (a published status-page slug), Vaultwarden (`/alive`),
-  Frigate, ESPHome (protect these at your proxy).
+  Frigate (protect these at your proxy). **ESPHome** takes an optional user name and
+  password (Basic) for a dashboard that has them set.
 
 ### Notes per target
 
@@ -174,6 +221,19 @@ the browser, on purpose, so a stolen session cannot add code. See
   must be reachable from the RemotePower server for this to work.
 - **Uptime Kuma** has no official API, so this reads a **published status page**. Set the page
   slug instead of a token.
+- **Tailscale** reads your tailnet through the Tailscale API. The URL starts as `https://api.tailscale.com`.
+  Create an access token under *Settings → Keys* in the admin console and paste it as the secret. Leave
+  *Tailnet* blank to use the token's own tailnet. The tile is critical when a host's key has run out and the
+  host was seen in the last 30 days, a warning when a key ends within 14 days or a host waits for approval,
+  and OK otherwise. A host that is only offline is not a warning, because phones and laptops come and go.
+  Hosts shared in from another tailnet, and hosts with key expiry turned off, are left out of the key counts.
+- **Headscale** reads your own server through its API. Point the URL at the server and create a key with
+  `headscale apikeys create`. The verdicts are the same as for Tailscale: a key that has run out is critical,
+  one that ends within 14 days is a warning, an offline node is neither.
+- **Cloudflare Tunnel** reads the tunnels of one account. The URL starts as `https://api.cloudflare.com`. Give
+  it an API token that can read Cloudflare Tunnel and the **account ID** (the 32-character string on the
+  account's overview page). A tunnel with no connection is critical, one with some connections missing is a
+  warning, and a tunnel that has never run is counted and left alone.
 - **RemotePower (peer instance)** turns another, off-site RemotePower into a tile beside your
   homelab integrations. Point the URL at the peer's base (`https://peer.example.com`) and paste a
   **viewer-role API key** from that instance (Admin → API Keys) as the secret. It reads only the
@@ -203,14 +263,30 @@ the browser, on purpose, so a stolen session cannot add code. See
   - The status is *OK* when every value was read, *warning* when some were not (the detail names
     them) and *critical* when none were, when the server cannot be reached or when it refuses the
     login.
+- **TrueNAS** uses the REST API (`/api/v2.0`) with an API key. TrueNAS 26 removed that API, and its
+  replacement is a WebSocket API (JSON-RPC 2.0 at `/api/current`) that this connector does not speak
+  yet. On a TrueNAS that has no REST API the card says so, in words, instead of "HTTP 404"
+  *(8.0.0)*. Releases that still have it work as before.
+- **UniFi Network** uses the Integration API *(8.0.0)*. Make an API key under **Integrations** in
+  the Network application and paste it as the key; it works on a UniFi OS console (UDM, UDR,
+  Cloud Gateway, Cloud Key) and on a Network application from 9.0. The connector lists the adopted
+  devices of the site and goes **critical** when one is offline, interrupted or isolated, naming
+  up to three; a device with an incorrect U5G topology is a **warning**. It also shows how many
+  clients are connected and how many firmware updates are available (an update does not change the
+  status). Leave **Site** empty for the console's only site, or give the site's name as the older API
+  knew it (`default` on a single-site install). Fill in a **username** and the older login is used
+  instead (`/api/login` of a self-hosted controller, which UniFi OS consoles do not answer).
 - **Servarr** is one connector for any *arr app. It **detects the API version** (`/api/v3` for
   Sonarr and Radarr, `/api/v1` for Prowlarr, Lidarr and Readarr) and shows the app's own
-  health-check warnings and errors. The named entries (Sonarr, Radarr and the rest) use the same
+  health-check warnings and errors. For Sonarr, Radarr, Lidarr and Readarr it also reads the
+  download queue (`queue/status`): it shows how many items are in it, and a queue that holds a
+  download with an error or a warning turns the integration to **warning**, which the app's own
+  health list does not say *(8.0.0)*. Prowlarr has no queue and is unchanged. The named entries (Sonarr, Radarr and the rest) use the same
   connector, so pick one per instance. **Bazarr** has a different API and is its own type.
 - **Standalone ESXi** exposes only SOAP. Point the vCenter connector at a vCenter instance.
 - **OctoPrint** reports a disconnected printer as a *warning* (OctoPrint itself is still up) and
   only unreachability as critical. **ESPHome** warns when a node's deployed firmware is behind the
-  dashboard's current version.
+  dashboard's current version, and counts the nodes that do not answer without alerting on them.
 - **WordPress** needs the URL to be the **site root** (`https://blog.example`, not `/wp-admin` and
   not the REST path). Without credentials it reports REST reachability and the site title. Add a
   username and an **Application password** (Users → Profile → Application Passwords, WordPress

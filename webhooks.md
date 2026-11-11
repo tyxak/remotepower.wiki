@@ -18,6 +18,7 @@ The legacy single `webhook_url` field is still honoured — operators with one D
 | `rocketchat` | `*.rocket.chat` | Incoming webhook: a bold title and a coloured attachment with the message *(7.4.9)* |
 | `googlechat` | `chat.googleapis.com` | A Google Chat space webhook: one text message with a bold title, cut at 4,000 characters *(7.4.9)* |
 | `gotify` | explicit | `POST /message?token=<app token>` with title, message and priority. RemotePower's normal, high and urgent go out as Gotify 5, 8 and 10, so an urgent alert rings *(7.4.9)* |
+| `apprise` | explicit | `POST /notify/<key>` on an Apprise API server with title, body, type and format. A normal alert goes out as `info`, a high one as `warning`, an urgent one as `failure` and a recovery as `success`; Apprise passes it on to whichever services you set up behind the key *(8.0.0)* |
 | `pushover` | `api.pushover.net` | Form-encoded with `token`, `user`, `title`, `message`, `priority` |
 | `teams` | `outlook.office.com`, `webhook.office.com` | MessageCard schema with theme colour |
 | `ntfy` | `ntfy.sh` | Plain-text body + `Title`/`Priority`/`Tags` headers. Normal, high and urgent alerts go out as ntfy priority 3, 4 and 5 *(before 7.4.9 every alert went out as 3)* |
@@ -69,6 +70,15 @@ operator acknowledges an alert. RemotePower parses the created ticket's id/url
 from the response and shows the **ticket link right on the alert row**, so you
 can jump straight to it. Credentials are stored encrypted and redacted from the
 config GET (`itsm_secret_set: true/false`).
+
+## Email
+
+Email is a second channel beside the webhooks, set up under **Settings → Notifications → Email notifications (SMTP)**, and it is opt-in per
+event: a saved server with recipients still sends nothing until events are ticked in the table. **Guide me** sets it all up in steps (the
+service, the connection, the recipients, a test and the events); see [wizards](wizards#set-up-email). `POST /api/smtp/test` sends a test
+message with the saved settings, and with a `settings` object (`smtp_host`, `smtp_port`, `smtp_tls`, `smtp_verify_tls`, `smtp_from`,
+`smtp_username`, `smtp_password`, `smtp_helo_name`) it sends through those instead, laid over a copy of the saved ones and stored nowhere. An
+empty or missing password keeps the saved one, and `RP_SMTP_PASSWORD` still wins. The route is the platform operator's, like the form.
 
 ### osTicket (and any email-to-ticket help-desk) — zero code
 
@@ -201,7 +211,7 @@ Migrating a single legacy URL to the new array:
 | GET    | `/api/webhook/dlq` | List the dead-letter queue (failed deliveries) — admin |
 | POST   | `/api/webhook/dlq/retry` | Re-dispatch one entry (`{id}`) or all (`{all: true}`) — admin |
 | DELETE | `/api/webhook/dlq` | Clear the dead-letter queue — admin |
-| POST   | `/api/webhook/replay` | Replay past fleet events to a destination — admin |
+| POST   | `/api/webhook/replay` | Send a past fleet event (`{event, ts}`) through the normal webhook path again — platform operator. The Timeline has a button for it |
 
 Max 20 destinations. URL must be http or https. Format must be one of those listed above (anything else returns 400).
 

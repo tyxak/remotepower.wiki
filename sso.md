@@ -82,7 +82,18 @@ and `X-Forwarded-Proto`).
 Use **Test discovery** (`POST /api/auth/oidc/test`, admin) after saving — it
 fetches the discovery document fresh and reports the four key endpoints plus
 warnings for the common misconfigurations (missing client id/secret, no
-`openid` scope, missing endpoints).
+`openid` scope, missing endpoints, a provider that lists token-request
+authentication methods and not `client_secret_post`, which is how RemotePower
+sends the secret). With an `issuer` in the body the server reads that provider's
+document instead and stores nothing; that is the platform operator's, because
+the server connects to an address from the request. **Guide me** on the card
+sets all of this up in steps, with a note per provider: see
+[wizards](wizards#set-up-single-sign-on).
+
+**Who gets in.** Once OIDC is on, everyone your provider lets sign in to the
+application gets an account here on their first sign-in, as a viewer unless a
+group maps to another role. There is no allowed-group setting on the OIDC side,
+so limit who may use the application in the provider.
 
 Flow details worth knowing:
 
@@ -119,14 +130,15 @@ from your IdP:
 | Groups attribute | `saml_attr_groups` | Default `groups`. |
 | Admin group | `saml_admin_group` | Legacy single admin group. |
 | Allow IdP-initiated sign-in | `saml_allow_unsolicited` | Off is safer — see below. |
+| SP entity ID | `saml_sp_entity_id` | Optional; blank = `https://<your-server>/api/saml/metadata`. Set it when your IdP registered another identifier for this server. |
 
 **On the IdP**: hand it the SP metadata from `GET /api/saml/metadata` (the
 "View SP metadata" button; public, no auth). The values it contains:
 
 - **ACS URL**: `https://<your-server>/api/auth/saml/acs` (HTTP-POST binding)
 - **SP entity ID**: defaults to `https://<your-server>/api/saml/metadata`;
-  override with the config-only key `saml_sp_entity_id` (no Settings field —
-  set it via `POST /api/config`).
+  fill in the **SP entity ID** field on the SAML card when your IdP registered
+  another identifier for this server.
 
 Verification posture: pysaml2 enforces signatures (both the response *and*
 the assertions must be signed), audience and validity window; RemotePower

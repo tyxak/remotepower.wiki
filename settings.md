@@ -96,9 +96,10 @@ Where alerts go:
 
 - **Webhook destinations**, any number at once, each with its own format
   (Slack, Mattermost, Rocket.Chat, Google Chat, Discord, Microsoft Teams, Telegram, Matrix, ntfy, Gotify,
-  Pushover, PagerDuty, Opsgenie, GitHub, Jira, ServiceNow, Zendesk or generic JSON) and an optional
+  Pushover, Apprise, PagerDuty, Opsgenie, GitHub, Jira, ServiceNow, Zendesk or generic JSON) and an optional
   event filter. The older single **Legacy webhook URL** still works.
-- **Email (SMTP)** and **additional email routes**, each list with its own scope.
+- **Email (SMTP)** and **additional email routes**, each list with its own scope. **Guide me** beside the email form sets email up in steps, with
+  presets for ten services and a test that sends a real message before anything is saved. See [wizards](wizards).
 - **Per-event toggles** that switch each event kind on or off.
 - **Webhook log**, with recent deliveries and the dead-letter queue of deliveries
   that failed for good.
@@ -133,7 +134,7 @@ Everything that connects RemotePower to other systems:
   [status-board](status-board).
 - **Inbound webhooks and syslog** tokens, **SNMP trap rules** and **relay
   satellites**.
-- Identity: **OIDC**, **SAML 2.0**, **SCIM** provisioning and **LDAP/LDAPS**, see
+- Identity: **OIDC** (**Guide me** on its card sets it up in steps, with a note per provider), **SAML 2.0**, **SCIM** provisioning and **LDAP/LDAPS**, see
   [sso](sso).
 - **SIEM event streaming**, **OpenTelemetry (OTLP)** export and **browser push
   notifications**.
@@ -199,13 +200,16 @@ Instance-wide switches. Read the hint before you change anything here.
 
 - **Configuration history.** The last 10 states, with restore.
 - **Optional modules.** Turn off what you do not use: Alerts, Tickets, Billing,
-  Knowledge base, Compliance, Pentest, AI executor, Autonomous remediation and SSH
-  Gateway. A disabled module disappears from the sidebar and its API stops
-  answering. Nothing is deleted, and switching it back on restores your data.
-  Billing, Knowledge base, AI executor and SSH Gateway start off.
+  Knowledge base, Compliance, Pentest, AI executor, Autonomous remediation, SSH
+  Gateway and the MCP endpoint. A disabled module disappears from the sidebar and its
+  API stops answering. Nothing is deleted, and switching it back on restores your data.
+  Billing, Knowledge base, AI executor, SSH Gateway and the MCP endpoint start off.
+  The MCP endpoint lets an AI host ask this server about the fleet over HTTP, read-only,
+  with the permissions of the API key it uses: see [mcp](mcp).
 - **Provisioning, server-side execution**, the **agent push channel**,
-  **white-label branding** (the product name, the default accent, and a default
-  look, which you can lock so that everyone uses it), **audit-log retention**,
+  **white-label branding** (the product name, the default accent, a default
+  look, which you can lock so that everyone uses it, and a default typeface),
+  **audit-log retention**,
   the **storage backend**
   (JSON files, SQLite or PostgreSQL), **data retention and maintenance** and the
   **litigation hold**.

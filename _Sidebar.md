@@ -16,6 +16,7 @@
 - [Upgrading](upgrading)
 - [Troubleshooting](troubleshooting)
 - [Finding your way around](navigation)
+- [Wizards and step-by-step forms](wizards)
 
 **Agents & devices**
 - [Agent commands](agent-commands)
@@ -25,6 +26,7 @@
 - [Bulk operations](bulk-operations)
 - [Host config](host-config)
 - [Agent push channel](push)
+- [App discovery](app-discovery)
 
 **Monitoring & health**
 - [Self-monitoring](self-monitoring)
@@ -77,6 +79,8 @@
 - [Security advisory](security-advisory)
 - [SSH gateway](sshgw)
 - [Threat intel (IP reputation)](ip-intel)
+- [Traffic (what hosts talk to)](traffic)
+- [Detections](detections)
 - [Threat intel edge sources (Cloudflare, honeypot)](edge-sources)
 - [Honeypot Worker (build one on Cloudflare)](honeypot-worker)
 - [More honeypot traps (robots.txt, fake directory, decoy hosts)](honeypot-traps)
@@ -161,7 +165,7 @@
 - [Release checklist](release-checklist)
 
 **Release notes**
+- [v8.0.0](v8.0.0)
 - [v7.5.0](v7.5.0)
 - [v7.4.9](v7.4.9)
-- [v7.4.8](v7.4.8)
 - [Update history](update-history)

@@ -56,6 +56,14 @@ closes within a few minutes.
 There are five steps. A server is reachable when all five are true, so if
 something doesn't work, check them in order.
 
+**Guide me.** The SSH Gateway page (the Connect tab) and **Settings → Advanced → Optional
+modules** have a **Guide me** button. It follows steps 3 to 5 below and checks step 1 on the way:
+it switches the module on with the address your users reach the gateway by, checks that the
+gateway service is connected to this server, opts in the hosts you tick, tells you how many keys
+your account has (a key is added on the SSH Gateway page, because it asks for your password), and
+ends with the block for `~/.ssh/config`. Step 2, the route through your web server, is part of the
+shipped configuration and is not checked.
+
 ### 1. Install the gateway
 
 On the RemotePower server:
@@ -160,8 +168,10 @@ why.
 **Server Status** now has an **SSH Gateway** row. It says **Running** when the
 gateway answers on this server, and how many of the servers you allowed have a
 tunnel up. **Enabled — unreachable** means nothing is listening on the tunnel
-port here; check `systemctl status remotepower-sshgw`. If you run the gateway
-on another machine, that row reads unreachable even when all is well.
+port here; check `systemctl status remotepower-sshgw`. The row asks port 8767;
+if you moved the daemon to another tunnel port, set `RP_SSHGW_WS_PORT` to that
+port in the server's environment. If you run the gateway on another machine,
+that row reads unreachable even when all is well.
 
 ### 4. Allow your servers
 
@@ -240,6 +250,12 @@ The first time you connect, ssh asks you to trust two different host keys:
    already holds for that server is the one you should see.
 
 Answer `yes` only when the fingerprint matches.
+
+## Quick SSH from the Hosts page
+
+The small SSH icon next to a host's name builds `ssh user@ip` and copies it. A server that allows the gateway shows a second icon in the accent colour. It builds `ssh user@name.rp` instead, using the default username under **Settings → Security → SSH preferences**, and copies that command too. It works from anywhere, because the gateway carries the connection.
+
+The second icon appears when the gateway module is on, the server is allowed, and your role has the `ssh` permission. It uses the server's name when no other server you can reach answers to the same name, and the host id when one does. It needs the `Host *.rp` block above in your `~/.ssh/config`.
 
 ## What gets recorded
 

@@ -41,14 +41,22 @@ maintenance runs inside each request or in the scheduler. See
 [scaling](scaling) to change any of it.
 
 **Distributed subsystems.** Relay satellites and scan workers (online of total),
-the agent push daemon, the SSH gateway, and the syslog, flow and KMIP sidecars.
-The same rows as in the readiness table.
+the agent push daemon, the SSH gateway, the web terminal, and the syslog, flow and
+KMIP sidecars. The same rows as in the readiness table. The web terminal is
+optional and may run on another host, so a daemon that does not answer on this
+server reads as *Not detected locally* and is never a fault.
 
-**Restart the stack.** The exact `systemctl restart` command for the units that
-are running here, with a copy button. RemotePower runs as an unprivileged
+**Restart the stack.** The exact `systemctl restart` command, with a copy button:
+the app workers and the scheduler, and each sidecar in use on this server, so a
+copy leaves no daemon on old code. That is the scan worker, the push daemon, the SSH
+gateway and the web terminal while they are set up here, and the syslog, flow and
+KMIP daemons while their unit is active on this server (a unit that runs on another
+host is not named, because `systemctl` would refuse the whole command). The sentence
+above the command names the same units. RemotePower runs as an unprivileged
 service, so a restart needs root on the host. Installs that set up the
 privileged helper can also restart from **Settings → Install → Restart server**,
-and the card says why when that is unavailable.
+and the card says why when that is unavailable. That button restarts the app
+workers and the scheduler only.
 
 **Site health.** A **healthy** pill, or the number of warnings with a **View N
 reasons** link. It shows the server version and when it last
@@ -153,7 +161,7 @@ Most of this page is information. These conditions also raise alerts:
 | Event | When |
 |---|---|
 | `server_disk_low`, `server_disk_ok` | The data directory's filesystem is fuller than the watchdog threshold, and the recovery. |
-| `sidecar_down`, `sidecar_recovered` | A sidecar you enabled (syslog, flow, KMIP) has stopped. It is checked every 5 minutes, and only when systemd is present and reports a definite `inactive` or `failed`. A sidecar running on another host stays silent. |
+| `sidecar_down`, `sidecar_recovered` | A sidecar you enabled (syslog, flow, KMIP, the agent push channel, the SSH gateway) has stopped. The web terminal has no switch, so it is watched once it has been seen running. It is checked every 5 minutes, and only when systemd is present and reports a definite `inactive` or `failed`. A sidecar running on another host stays silent. |
 | `ingest_source_unmappable`, `ingest_source_mapped` | A syslog or flow token is wired to a host that has no IP, or no longer exists. A token you disabled yourself is not reported. |
 | `kmip_cert_expiring`, `kmip_cert_renewed` | The KMIP CA or a live client certificate expires within the window in **Settings → Alert parameters → Certificates → Cert-file expiring** (default 21 days). Checked every 6 hours. Revoked clients are ignored. |
 | `restore_drill_failed`, `restore_drill_ok` | The scheduled restore drill failed, and the next pass. See [backups](backups). |

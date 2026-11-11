@@ -14,7 +14,9 @@ All three are off until you turn them on. You'll find everything under
 **Security → Threat Intel**.
 
 The page has four tabs: **Attackers**, **Active blocks**, **Log sources** and
-**Settings**. A strip of counts above them shows the attackers, how many were
+**Settings**. A fifth, **Traffic**, sits before **Settings** once you turn on the
+[Traffic module](traffic); it shows which addresses your Linux hosts talk to and
+marks the ones Threat Intel has a score for. A strip of counts above them shows the attackers, how many were
 reported, how many are waiting for a lookup and the active blocks. An admin who
 has turned on edge sources also sees **Feeds with a problem**. Click a count to
 open the matching tab. The provider keys, the log sensor, firewalls and routers,
@@ -66,6 +68,7 @@ host reads these, read-only, once a minute:
 | fail2ban's log | Which addresses it saw failing, which it banned, and in which jail |
 | CrowdSec | The alerts its own scenarios raised on this host, including AppSec |
 | Firewall log (UFW, kernel `LOG` records) | Addresses the firewall refused on several ports, or many times, within a minute |
+| Suricata (`eve.json`, `fast.log`) | The alerts of an intrusion detection system on this host that name an attack |
 
 The agent finds the files from the web server's own configuration (nginx
 `access_log` and `error_log`, Apache `CustomLog` and `ErrorLog`, ModSecurity's
@@ -89,6 +92,31 @@ victim.
 The firewall has to log for this to see anything. With UFW that is `ufw logging
 low`. A host whose firewall is off, or does not log, shows its log as quiet on
 the **Log sources** card, which is true.
+
+### Suricata on the host
+
+If Suricata runs on the host, the agent reads the logs it writes, `eve.json` and
+`fast.log` in its log directory (`/var/log/suricata`, or the `default-log-dir` in
+`/etc/suricata/suricata.yaml`). Either file is enough and both can be read: an alert
+that is in both is counted once. Add a file of another name under **Extra log files**
+(a name that starts with `eve` and ends in `.json`, or starts with `fast` and ends in
+`.log`).
+
+An alert counts when its signature or classification names an attack, in the same
+classes and by the same rules as the alerts of a firewall's Suricata (see
+[Firewall sources](firewall-sources#suricata)): remote code execution, SQL
+injection, a scan and so on. The reputation lists, the policy and information rules,
+the malware rules and anything outbound name no attack and are read and dropped. The
+other events in `eve.json` (flows, DNS, TLS, statistics) are read and not used. A
+record that is longer than the agent keeps is read from its start, where the address,
+the signature and the category are.
+
+An address is sent once it has three alerts, counted across minutes, and is reported
+when the count reaches **Report after attempts**, like a web address. Private and
+reserved addresses, and Cloudflare's, are dropped. The agent has to be able to read the
+files, which Suricata usually makes readable by root only. On the **Log sources**
+card the host shows `Intrusion detection alerts` with the path, and `No permission`
+when the agent cannot read it.
 
 The sensor is off by default and works on Linux agents only. It does nothing
 to the logs it reads and runs in its own thread, so a slow or broken log can
@@ -174,7 +202,17 @@ sources table naming the host and the services.
 If your web server logs the proxy's address instead of the visitor's, every
 request seems to come from the proxy. RemotePower ignores Cloudflare's
 published addresses and says so on the **Log sources** card, with how many it
-ignored. Restore the visitor's address (nginx `real_ip_header`, Apache
+ignored.
+
+This holds for every source, not only the web log: the WAF, fail2ban,
+CrowdSec, a firewall's refused packets, intrusion detection alerts, the edge
+feeds and a host's own brute-force counter. A Cloudflare address is dropped where
+each source is read and again at the intake they all share, so it is never
+looked up, reported, blocked or banned. If one still reaches the last step, the
+row says `not reported: a Cloudflare edge address`. You do not need to add
+Cloudflare's ranges to **Never report these addresses**. The list is the one
+Cloudflare publishes (15 IPv4 and 7 IPv6 ranges, compared with
+`cloudflare.com/ips-v4` and `/ips-v6` on 2026-11-07). Restore the visitor's address (nginx `real_ip_header`, Apache
 `mod_remoteip`) and the real addresses are counted. A web attack that arrives
 through a proxy is never blocked on the host, because a firewall rule on the
 host would not match it.
@@ -484,7 +522,7 @@ blocking blocks is also banned at the edge for the same time, so a visitor who
 arrives through Cloudflare is stopped as well (at most 50 automatic edge bans
 an hour). **Also block addresses found at the edge on every Linux agent** goes
 the other way: an address that only Cloudflare or the honeypot saw gets the
-block on every Linux agent, up to 100 hosts a sweep. It needs automatic
+block on every Linux agent that is online, up to 100 hosts a sweep. A host that is off is left out, so nothing piles up in its queue. It needs automatic
 blocking and stays off on a multi-tenant install. The details are in
 [Edge sources: Cloudflare](edge-sources#the-attackers-list).
 
@@ -578,6 +616,9 @@ settings or run a manual lookup, which spends the install's daily quota.
 | Log sources: `Not understood` | Most lines did not match the log's format. Check the `log_format` and that it prints the address, the request and the status. |
 | Log sources: `Cannot be read` | fail2ban logs to syslog or the journal, or ModSecurity writes one file per transaction. Log to a single file. |
 | Log sources: a firewall or router, `Not understood` | Its syslog lines arrived and none could be read. See [Troubleshooting](firewall-sources#troubleshooting) in the firewall guide. |
+| Log sources: a firewall, `No alerts sent` | Suricata is running and sends only its own messages. Tick **Enable syslog alerts** on the firewall. See [Suricata](firewall-sources#suricata). |
+| Log sources: a firewall, `Quiet` with an old time | No line of that kind has arrived for a day. The row says what it last saw, and when. |
+| Log sources: a host's `Intrusion detection alerts`, `No permission` | The agent cannot read Suricata's `eve.json` or `fast.log`, which Suricata usually makes readable by root only. See [Suricata on the host](#suricata-on-the-host). |
 | Edge feeds: `Refused by Cloudflare` | Cloudflare refused the firewall events for a zone, grouped and one by one. The line names the zone. Check that the token has **Zone → Analytics → Read** and that its zone list includes that zone. |
 | Edge feeds: `Reading`, with a note that the events are read one at a time | Expected on a Free plan. The grouped view is refused, so each event is read and grouped here. A read carries up to 2,500 events per zone. |
 | Edge feeds: `No permission` | The token cannot read that. **Test connection** shows which check failed; add the permission listed under [Set up the edge feeds](#set-up-the-edge-feeds). |
