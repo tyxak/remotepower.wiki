@@ -33,17 +33,24 @@ Other ways to get agentless records:
 
 - **Network discovery.** Run a LAN scan from an enrolled host's **Health & hardware**
   card. The **Network** page then lists the unmanaged addresses it found, and **Add as
-  host** turns one into an agentless host.
-- **Cloud import.** **Settings → Integrations → Cloud import** pulls running instances
-  from AWS EC2, Hetzner Cloud or DigitalOcean in as agentless hosts. It is read-only,
+  host** turns one into an agentless host. **Scheduled LAN discovery** on the same page
+  repeats a scan of one subnet from a host you pick, every 15 to 10,080 minutes.
+- **Cloud import.** **Settings → Integrations → Cloud import** pulls the instances
+  of AWS EC2, Azure, Google Cloud, Hetzner Cloud or DigitalOcean in as agentless hosts, whatever state they are in
+  (a stopped instance comes in too). It is read-only,
   and running it again updates the records in place. Tick **Auto re-sync on a schedule**
   to repeat the import on its own (the interval is in seconds, 3,600 to 604,800).
   Instances that vanish from the cloud account are marked decommissioned, never
-  deleted. Azure and GCP work the same way, but the page does not offer them. Add them
-  as `cloud_accounts` entries in `POST /api/config`. Azure needs `tenant_id`,
-  `client_id`, `subscription_id` and `secret_key` (the client secret). GCP needs
-  `project_id`, `client_email` and `secret_key` (the service account's private key).
-  The secret is write-only: a later save that leaves it out keeps the stored one.
+  deleted. Pick the provider in the **Provider** list and the card asks for what it needs.
+  Azure needs a service principal with the Reader role on the subscription: the tenant ID,
+  the client ID, the subscription ID and the client secret. Google Cloud needs a service
+  account with the Compute Viewer role: the project ID, the account's e-mail address and
+  its private key, which you paste as the one-line `private_key` text of the JSON key file.
+  An Azure host comes in without an address, because the list of virtual machines does not
+  carry one. The secret is write-only: a later save that leaves it out keeps the stored one.
+  The same accounts can be saved through the API as `cloud_accounts` entries in
+  `POST /api/config` (`tenant_id`, `client_id`, `subscription_id` and `secret_key` for Azure;
+  `project_id`, `client_email` and `secret_key` for Google Cloud).
 
 ---
 
@@ -102,8 +109,10 @@ the host drawer under **Actions & settings → Reachability**.
   and link state per port; it is off by default because a full interface walk is heavy
   on a big switch. With it on, a port that is enabled on the switch but goes down fires
   **`snmp_if_down`** (a port shut on purpose is not an incident), and a port at 90% of its
-  speed or more in two samples in a row fires **`snmp_if_saturated`**. If polling keeps
-  failing for six hours, **`snmp_dead`** follows **`snmp_unreachable`**.
+  speed or more in two samples in a row fires **`snmp_if_saturated`**. The history keeps 24
+  hours at 5-minute steps for up to 128 ports on a host. If polling keeps failing for 72 polls in a
+  row (six hours at the five-minute pace; **Settings → Alert parameters → SNMP dead after**),
+  **`snmp_dead`** follows **`snmp_unreachable`**.
 - **Memory without the cache.** net-snmp counts the page cache and the buffers as used
   in the "Physical memory" row and lists them again as the rows "Cached memory" and
   "Memory buffers", so a firewall or a NAS can read 90% when most of it is cache.
@@ -176,6 +185,16 @@ for maintenance mode, like the SSH gateway).
 
 You can also point a standard ping or HTTP monitor from the Monitors page at an
 agentless host, on top of the built-in reachability check.
+
+### Hosts of a tenant
+
+The server reaches a host of a tenant at a public address only. It does not ping it, ask it
+over SNMP, call its router or firewall, scan it, wake it or run a playbook on it at a private,
+loopback or link-local address. It does not look a name up either, so put the host's public
+address in its address field. Saving SNMP, RouterOS, OPNsense or SSH settings for such a host
+is refused. The server's own SSH key (agentless SSH in **Settings > Security**) is for the
+hosts of your own organisation and is never used for a host of a tenant. A host of a tenant
+on a private network reports through an agent, which needs no inbound connection.
 
 ---
 

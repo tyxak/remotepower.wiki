@@ -4,17 +4,17 @@ RemotePower's AI assistant retrieves relevant facts from *your* fleet and
 injects them into every request, so answers reference your hosts, your
 conventions, and your current state instead of generic Linux knowledge.
 
-This is "Level-2/3 RAG" in the ladder the codebase has documented since
-v2.1.7: Level-1 is the static project + fleet preamble (`ai_context.py`);
-Level-2 is lexical retrieval over your corpus; Level-3 is optional
-embeddings. v3.4.0 ships both 2 and 3.
+The context comes in three levels. Level 1 is the static project and fleet
+preamble (see [ai](ai)). Level 2 is lexical retrieval over your corpus.
+Level 3 is optional embeddings. This page covers levels 2 and 3.
 
 ## Design at a glance
 
 - **Pure stdlib.** No faiss / chromadb / numpy. BM25 runs over a hand-built
   inverted index; cosine similarity is a plain Python dot product. At this
-  tool's scale (low thousands of chunks) that's sub-millisecond lexical and
-  tens of milliseconds for a full cosine sweep.
+  tool's scale (low thousands of chunks) a lexical search takes a few
+  milliseconds and a full cosine sweep over 2,000 vectors takes on the order of
+  a tenth of a second.
 - **Lexical-first.** BM25 is the always-on base and works with every
   provider, including Anthropic (which has no embeddings endpoint).
 - **Embeddings optional.** When the provider supports embeddings
@@ -28,13 +28,16 @@ embeddings. v3.4.0 ships both 2 and 3.
 
 **34 sources**, each an individual checkbox under Settings → AI assistant → Knowledge
 index. All are on by default except **Metrics**. The credentials vault is
-never indexed by any of them.
+never indexed by any of them. A source whose data belongs to a module that you
+switch off under Settings → Advanced is left out of the index at the next rebuild:
+the knowledge base, billing, the SSH gateway sessions, Detections, the compliance
+posture and the SCAP results (the compliance module) and the open alerts (the alerts module).
 
 | Source | Contents | Notes |
 |---|---|---|
 | **Docs & runbooks** | Product Markdown docs + per-host AI runbooks | docs deployed to `/var/lib/remotepower/docs/` |
-| **Live state** | Per host: summary (incl. IP/hostname/MAC), resources (CPU/RAM/disk/uptime), listening ports, patch & reboot status, config drift, watched services, **open alerts**, **local TLS cert expiry**, CVEs, containers, **the apps the agent found running** *(8.0.0; named by the app catalog, with the port, so "which hosts run Gitea" has an answer)*, **Docker disk use** *(7.5.0)*, storage pools with the date of the newest snapshot and, on ZFS, the cache hit ratio and the datasets that hold the most space (sizes to two figures, so a few megabytes do not rewrite the chunk) *(7.5.0)*, SNMP | one chunk per `(host, facet)` |
-| **Fleet rollups** | Cross-host summaries: worst CVEs, **all open (unresolved) alerts worst-first**, hosts with pending updates / pending reboot, drifted hosts, certs expiring soon | answers "which hosts have X?" / "what is alerting?" |
+| **Live state** | Per host: summary (incl. IP/hostname/MAC), resources (CPU/RAM/disk/uptime), listening ports, patch & reboot status, config drift, watched services, **open alerts**, **local TLS cert expiry**, CVEs, containers, **the apps the agent found running** *(8.0.0; named by the app catalog, with the port, so "which hosts run Gitea" has an answer)*, **Docker disk use** *(7.5.0)*, **a Windows host's build, TPM, number of file shares and Windows Update search** *(8.0.2; the shares are counted and never named)*, storage pools with the date of the newest snapshot and, on ZFS, the cache hit ratio and the datasets that hold the most space (sizes to two figures, so a few megabytes do not rewrite the chunk) *(7.5.0)*, **the CVEs of the programs of a Windows host** *(8.0.2; the ids, severities and program names the page shows, as information only)*, **what starts by itself on a Windows host and what is new in it** *(8.0.2; the places and names, never the command)*, **what the Detections rules found at their last sweep** *(8.0.2, while the module is on; the rule and its severity, never an address, a port or a program)*, **the package repositories of a Linux host and what is wrong with them** *(8.0.2; counts and the titles of the findings, never a URL or the name of a mirror)*, SNMP | one chunk per `(host, facet)` |
+| **Fleet rollups** | Cross-host summaries: worst CVEs, **all open (unresolved) alerts worst-first**, hosts with pending updates / security updates waiting / pending reboot, drifted hosts, certs expiring soon, an operating system past its end of life (or about to be), browser extensions that deserve a look, SQL Server on a release that gets no security updates, services that still run replaced code, and, while the news watch is on, the critical security news it found in the last 3 days (the software named, why it counts, CVE ids and what the watch did; never the headline or the address) | answers "which hosts have X?" / "what is alerting?" |
 | **CMDB** | Asset metadata + per-asset Markdown docs | **credentials vault never indexed** |
 | **History** | Recent commands, alerts, fleet events | bounded by count + age; redaction applied |
 | **Firewall** | Per host: host-firewall posture (nftables/iptables/ufw/firewalld — active, rule counts, policy) + fail2ban jails/bans, and a fleet "no active firewall" rollup. Also Threat Intel: each host's attackers with reputation and block state, SSH-gateway sessions, and the edge feeds' state, the Cloudflare IP list and the addresses only the edge saw | rule **counts**, never raw rules/counters; public attacker addresses, not fleet data |
@@ -81,8 +84,9 @@ citation key, plus a freshness timestamp.
 | Use embeddings | off | Semantic rerank. The box is greyed out when the embedding provider has no embeddings endpoint. The page notes whether embeddings stay local (Ollama, LocalAI) or send the indexed text to the provider (OpenAI) |
 | Embedding model | provider default | `text-embedding-3-small` for OpenAI, `nomic-embed-text` for Ollama, `text-embedding-ada-002` for LocalAI |
 | Embedding provider, base URL and API key | same as chat | Optional. Run embeddings on a different service than chat (OpenAI, Ollama or LocalAI), for example a separate GPU box. The chat key is never sent to a different service. The embedding key is masked after you save it; type `__clear__` to remove it |
-| Max chunks per question | 8 | Upper bound on injected chunks (1 to 30) |
+| Max chunks per question | 8 | Upper bound on injected chunks (1 to 30). A question that names one host can go up to 16 so that host's whole picture fits (the size budget below still applies) |
 | History: keep last N days | 14 | Age cutoff for the history source (0 to 3650) |
+| `history_limits.commands_per_device` | 20 | Recent commands indexed per host (0 to 500). Set through `POST /api/ai/config`, there is no box for it |
 | `reindex_min_interval_sec` | 600 | Throttle: lazy rebuild at most once per this many seconds (0 to 86400). Set through `POST /api/ai/config`, there is no box for it |
 | `max_chars` | 6000 | Size budget for the chunks injected into one question (200 to 20000). Set through `POST /api/ai/config`, there is no box for it |
 | Retrieve relevant infrastructure context per question (RAG) | on | Per-query injection into chat (Context awareness) |
@@ -106,10 +110,11 @@ Volatile current-usage metrics (load, CPU %, memory %) live in their own
 - Embeddings egress is **opt-in** and off by default for cloud providers.
   Run a local Ollama embedding model to keep semantic search fully on-prem.
 - The index is built from every host and is not scoped per role or tenant, so it is
-  only used for full-access callers. In chat, a role limited to some groups, tags or
-  sites and a user of a tenant get no retrieved context. `POST /api/ai/rag/search`
-  answers them 403. With tenancy on, all of `/api/ai/rag/*` belongs to the platform
-  operator.
+  only used for full-access callers: someone with no role or key limited to some groups,
+  tags or sites and, with tenant isolation on, a platform administrator. Everyone else
+  gets no retrieved context in chat, and `POST /api/ai/rag/search` answers them 403.
+  With tenancy on, all of `/api/ai/rag/*` belongs to the platform operator, and a
+  tenant gets 403 on `status` too.
 
 ## Endpoints
 
@@ -153,6 +158,9 @@ says which store holds the index.
 3. **Fusion.** Reciprocal Rank Fusion (k=60) combines the two ranked lists —
    rank-based, so no score normalisation between unbounded BM25 and
    bounded cosine.
+4. **Host focus.** When the question names a host (by id or short host name), that
+   host's chunks go to the top of the list. A question about exactly one host returns its
+   whole picture, up to 16 chunks.
 
 ## Limitations
 

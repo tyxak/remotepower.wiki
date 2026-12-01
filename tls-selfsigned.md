@@ -12,6 +12,7 @@ the server and trusted by the agents.
 | Public hostname, port 80 reachable | **Let's Encrypt HTTP-01** — `certbot --nginx` | [install](install) |
 | Public hostname, no inbound 80/443 | **Let's Encrypt DNS-01** — acme.sh | [acme](acme) |
 | Internal-only / airgapped / no public DNS | **Self-signed CA** (this page) | below |
+| You already hold a certificate and its key in a `.p12` or `.pfx` file | **Import it**: **Settings → Security → Import a certificate**. It writes the certificate, its chain and the key to `server.crt` and `server.key` in the data directory's `tls/` folder (a file up to 1 MB, administrators only), and you point nginx at them | this page, step 2 |
 
 **Prefer a real cert.** A public cert is trusted by every browser and every
 agent's system store out of the box, auto-renews, and needs no key distribution.
@@ -30,8 +31,9 @@ the **CA**, so you can renew the server cert later without touching any client.
 **Settings → Security → Self-signed certificate** does the same thing without a
 shell: enter the hostnames and IPs, click **Generate certificate**, and it writes
 the CA + server cert into the data directory's `tls/` folder and shows the CA
-fingerprint + the agent-enrolment command. It's admin-only and audited, runs in
-Python (no root, no `openssl` needed), and re-generating reuses the CA. You still
+fingerprint + the agent-enrolment command. It's admin-only and audited, takes up to 16
+names, runs in Python with the `cryptography` library (no root, no `openssl` needed; the answer
+says so when the library is missing), and re-generating reuses the CA. You still
 point nginx at the cert and reload it yourself (that needs root). The CLI below is
 the equivalent.
 
@@ -141,8 +143,8 @@ replace them). So moving to a real cert is a **server-only** change:
    `/etc/remotepower/agent.env` + `ca.crt` and restart the agent), but there's no
    rush and no outage window.
 
-No overlap dance, no agent redeploy — that property is exactly why this release
-uses a CA the agent trusts additively, rather than pinning a single leaf.
+No overlap dance, no agent redeploy — that property is exactly why the agent
+trusts a CA additively, rather than pinning a single leaf.
 
 ---
 
@@ -161,7 +163,7 @@ environment:
 ```
 
 On first boot the container generates a CA+leaf into the data volume (so it
-persists) and serves HTTPS on:8443, printing the CA fingerprint to
+persists) and serves HTTPS on port 8443, printing the CA fingerprint to
 `docker logs remotepower`. Enrol agents with that fingerprint as above. For
 production, terminating TLS at a real reverse proxy (Caddy/Traefik/nginx with a
 real cert) is still the recommended setup.

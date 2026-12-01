@@ -33,8 +33,10 @@ viewing the list and elevations needs any signed-in user.
 ### Placing an asset
 
 Placement lives on the **CMDB record**, not the rack: open the asset in the
-CMDB and set its rack, **bottom U** (1-based) and **height in U** (default 1).
-From the API it's the normal CMDB patch:
+CMDB and set its rack, **bottom U** (1-based, 0 to 100) and **height in U** (1 to 60,
+default 1). An unknown rack is refused. Placing an asset needs an administrator or a custom
+role that holds at least one action permission, for a host the role reaches. From the API it's the
+normal CMDB patch:
 
 ```bash
 curl -sSf -X PUT https://your-server/api/cmdb/dev-abc123 \
@@ -54,6 +56,7 @@ model the UI draws: the rack's height, every placed asset
 top-down) and a `conflicts` list of rack units where two assets' U spans
 overlap. Overlapping assets are flagged in red with an "Overlapping units"
 banner that lists the units — the classic "two people racked something in U12 on paper" mistake.
+Only the hosts you can see are drawn, and the placed count in the rack list counts only those too.
 
 ---
 
@@ -112,7 +115,12 @@ The same `PATCH` also updates `vlan`, `notes` and `site`.
 ## Conflict detection — `ip_conflict` and `mac_conflict`
 
 A maintenance sweep (`run_ipam_conflicts_if_due`) runs at most every
-**5 minutes** and checks two things:
+**5 minutes** and checks two things. With tenants on, it compares the hosts of
+one organisation at a time: two hosts conflict only when they belong to the same
+organisation. A tenant that writes one of your addresses or MACs into its own
+record raises nothing, and two tenants whose private ranges overlap are not in
+conflict with each other. A conflict between two hosts of one tenant is still
+sent to you.
 
 - **Duplicate IP** — the same address assigned to two or more hosts,
   *judged only inside a defined subnet* (without a subnet there's no "same
@@ -148,7 +156,7 @@ All paths under `/api`, auth via the usual `X-Token` header.
 | PATCH  | `/racks/{id}` | admin | Update `name` / `site` / `height_u`. |
 | DELETE | `/racks/{id}` | admin | Removes the rack and unplaces its assets. |
 | GET    | `/racks/{id}/elevation` | any | Occupancy model + overlap conflicts. |
-| PUT    | `/cmdb/{device_id}` | any | Placement fields: `rack_id`, `rack_unit`, `rack_height_u`. |
+| PUT    | `/cmdb/{device_id}` | admin, or a role with an action permission | Placement fields: `rack_id`, `rack_unit`, `rack_height_u`. |
 | GET    | `/ipam/subnets` | any | List subnets (site-scoped roles see only their sites). |
 | POST   | `/ipam/subnets` | admin | Body: `{cidr, site, vlan, notes}`. Returns `{id}`. |
 | PATCH  | `/ipam/subnets/{id}` | admin | Update `vlan` / `notes` / `site` / `reservations`. |

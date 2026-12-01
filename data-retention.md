@@ -30,6 +30,9 @@ So set the numbers you need, and check the row caps in the table below against t
 | Metric samples (host trend charts) | JSON backend: 1,440 samples per host, about a day. SQLite and Postgres: none | `metric_samples_retention_days` | off |
 | CPU time (the chart in a host's Metrics window) | 288 samples per host, about two days, at most one a minute | none | none |
 | Ingested log lines | optional byte cap per unit (`log_buffer_max_bytes_per_unit`) | `log_buffer_retention_hours` | **6** hours |
+| Acknowledged log lines | 2,000 for each organisation; the oldest of an organisation goes first | none (an acknowledgement has its own expiry) | none |
+| Automation attempts (the list that the cooldown and the hosts-per-hour cap of a rule read) | 500 for each organisation | none | none |
+| Autonomy receipts | 2,000 for each organisation | none | none |
 
 "Off" means 0 or unset: nothing is trimmed by age. The age settings count whole days (0 to 3,650).
 
@@ -42,7 +45,8 @@ Where the settings live:
 - **Settings → Alert parameters → Reliability tuning** has **Command history rows kept** and
   **Monitor checks kept**.
 - `GET /api/security/diag` (admin only) returns the seven day settings, so you can evidence them
-  without a screenshot.
+  without a screenshot. It reports what the sweep applies: 0 means nothing is trimmed by age
+  (the audit log is the one setting that reads 90 when unset).
 
 Things to know before you write a number:
 
@@ -159,7 +163,7 @@ Deleting a host, one at a time or in bulk, removes what was kept for it and what
 
 ## Personal data and the right to erasure
 
-For GDPR Article 15 and 17 requests, use **Compliance → Data subject requests**.
+For GDPR Article 15 and 17 requests, use **Compliance → Compliance → Personal data → Data subject requests**.
 
 1. Type the person's username, display name or email and click **Run subject-access report**. Admins
    and auditors can run it. It lists every record on the instance that names them and marks each one

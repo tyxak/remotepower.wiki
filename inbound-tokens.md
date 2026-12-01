@@ -85,6 +85,12 @@ journalctl -u remotepower-syslogd -n 20
 `dropping syslog from unknown source 192.0.2.1` names the address. Put that on
 the host.
 
+An address belongs to one host. If a host of your own organisation (the operator's) holds an
+address, the receivers hand every datagram from it to that host, whatever a tenant writes in
+its own host's address field. If hosts of two tenants hold the same address, nobody receives
+it, because it cannot be told whose it is; give each customer's exporter an address that is
+its own, for example the tunnel address of its VPN.
+
 ## Reading the symptoms
 
 | What you see | What it means | What to do |
@@ -95,7 +101,6 @@ the host.
 | `the host IS enrolled but has no enabled syslog ingest token` | The host has no enabled token of the right kind | Create a *Syslog* token pinned to it, or enable the one you have |
 | `flow from unmapped exporter <ip> dropped` | The same, for NetFlow | Set the IP, and create a *NetFlow/IPFIX* token pinned to the host |
 | Amber text on the token: *No IP set: nothing can arrive* | The receiver cannot match any packet to it | Fill in the host's IP |
-| The token's Type reads *alert* but you made a NetFlow token | Versions before 7.4.0 showed NetFlow and ITSM tokens as *alert* | Nothing is wrong with the token; update |
 | Lines arrive but no alert fires | Receiving works; no `log_alert` rule matches | See [log-watch](log-watch) |
 
 The journal only complains about a source once every ten minutes, and it says
@@ -119,6 +124,11 @@ The receivers drop packets from any address that is not on a host record, and
 they cap how much they remember about unknown senders, so a flood of forged
 addresses costs bandwidth and not memory.
 
+A token belongs to the organisation that made it, and a token that a key limited to part of
+the fleet made carries that key's scope. It stops accepting what is sent to it when its owner may
+no longer act on its host: when you move the host to another tenant, or to a group outside the
+key's scope. Make a new token for the new owner.
+
 ## ITSM callback
 
 An ITSM token closes the loop the other way. When RemotePower opens a ticket in
@@ -140,7 +150,8 @@ product send its own payload: RemotePower looks for `ticket_ref`, Jira's
 - A call with no status at all counts as closed, for webhooks that only fire
   when a ticket reaches its done state.
 - An unknown or disabled token answers `401`, and a token of another kind on
-  this URL answers `400`. The audit log records each callback as `itsm_callback`.
+  this URL answers `400`, as does a call that names no ticket. The audit log records
+  each call with a closing status as `itsm_callback`, whether or not it found an alert.
 
 ## Managing tokens
 
@@ -148,8 +159,8 @@ product send its own payload: RemotePower looks for `ticket_ref`, Jira's
   a new one. The UDP receivers pick the new token up within half a minute.
 - **Disable** turns a token off without deleting it. A disabled token is
   dropped by the receivers.
-- Deleting the host leaves the token behind with nothing to receive for; the
-  table flags it. Revoke it.
+- Deleting the host leaves the token behind, switched off, with nothing to receive
+  for; the table flags it. Revoke it.
 
 ## See also
 

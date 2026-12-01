@@ -10,8 +10,8 @@ On this page: [Before you start](#before-you-start) · [What it reads](#what-it-
 
 You need:
 
-- RemotePower 7.4.0 or later, and an administrator account. The card is hidden
-  from everyone else.
+- An administrator account (on a multi-tenant install, the platform operator).
+  The card is hidden from everyone else.
 - AbuseIPDB or SniffCat keys saved on **Security → Threat Intel → Settings** (the
   **Providers** card), with **Report attackers back to both services** ticked (see
   [Set it up](ip-intel#set-it-up)). Without them RemotePower still reads the
@@ -164,7 +164,10 @@ wins:
 | nmap, nikto, sqlmap, masscan, zmap, Nessus, OpenVAS, WPScan, Nuclei and other scanner names | vulnerability scanning |
 | FTP with brute, login or auth | FTP brute force |
 | SMTP, IMAP or POP3 with brute, login or auth | mail login brute force |
-| Telnet, RDP, VNC, MSSQL, MySQL or PostgreSQL with brute, login or auth | service login brute force |
+| RDP with brute, login or auth | RDP brute force |
+| Telnet with brute, login or auth | Telnet brute force |
+| MSSQL, MySQL or PostgreSQL with brute, login or auth | database login brute force |
+| VNC with brute, login or auth | service login brute force |
 | a scan: "ET SCAN", a network scan, a port scan | port scanning |
 | "attempted information leak" | probing for exposed files and admin pages |
 
@@ -289,7 +292,10 @@ firewall,info drop-in input: in:ether1 out:(unknown 0), src-mac 00:11:22:33:44:5
 
 A decoy port is one that nothing legitimate connects to, so a connection to it
 is a scan. Two connections are enough. RemotePower reports the address at once,
-without waiting for the count in **Report after attempts**.
+without waiting for the count in **Report after attempts**. The report is all a
+decoy port does on its own: an address is blocked, banned at the edge or listed
+only when something else names it too, because a web page can make a visitor's
+browser connect to any port the browser allows.
 
 RemotePower does not run anything on the port. The rule logs the packet and drops
 it, so the router answers nothing and a scanner sees a filtered port. Add one
@@ -299,7 +305,9 @@ rule above the rules that accept traffic. Its log prefix must contain `rp-trap`:
 /ip firewall filter add chain=input action=drop protocol=tcp dst-port=2222 in-interface-list=WAN log=yes log-prefix=rp-trap place-before=0 comment="RemotePower decoy port"
 ```
 
-Pick a port that none of your services uses; the example uses 2222. If you have
+Pick a port that none of your services uses; the example uses 2222. A port that
+browsers refuse to open, such as 23 (telnet), 6000 or 6667, cannot be reached from
+a web page at all, so a hit on it is never a page's doing. If you have
 no interface list called `WAN`, name the interface with `in-interface=` instead.
 Only a probe packet counts (a SYN, a FIN, or the Xmas combination, as for refused
 packets), so a stray ACK to the port does not, and only from a public address. The logged packet looks like this:
@@ -314,7 +322,7 @@ Both products log a failed sign-in with the address it came from:
 
 | Product | Line |
 |---|---|
-| RouterOS, any service | `login failure for user admin from 203.0.113.9 via ssh`, and `via winbox`, `web`, `telnet`, `ftp`, `api` |
+| RouterOS, any service | `login failure for user admin from 203.0.113.9 via ssh`, and `via winbox`, `web`, `www`, `telnet`, `ftp`, `api`, `api-ssl`, `romon` |
 | OPNsense, web interface | `Web GUI authentication error for 'root' from 203.0.113.9` |
 | OPNsense, SSH | `Failed password for root from 203.0.113.9 port 51234 ssh2` |
 
@@ -345,6 +353,11 @@ This is what each kind of evidence needs:
 An address that is never blocked is never reported either: private and reserved
 addresses, your hosts' own addresses, your UI allow-list, the **Never block or
 report** list, and addresses people signed in from in the last 30 days.
+With tenants on, an address protects the decisions of the organisation of the
+people who use it: your own people's addresses protect every decision, a tenant's
+people's addresses protect that tenant's hosts (and keep the address out of a
+public report), and the addresses that a tenant's agent reports for its own hosts
+protect that tenant's decisions only.
 Cloudflare's published ranges are set aside and counted on the Log sources card.
 
 ## What a report says
@@ -380,7 +393,8 @@ shown as `syslog`:
 
 For a firewall the three numbers are the day's totals since midnight UTC. **Lines
 read** counts every line of that kind, **Understood** those the reader could
-parse, and **Hostile** the scans, decoy hits and alerts it found. **Reading**
+parse, and **Hostile** the addresses it queued from them: scans, decoy hits and
+alerts. **Reading**
 means lines were understood. **Not understood** means lines of that kind arrived
 and none could be read, which is the sign of a format the reader does not know.
 **No alerts sent** is for intrusion detection: Suricata's own messages arrive (rule
@@ -425,7 +439,7 @@ when all it did was**. The evidence is still recorded and shown, and the address
 is looked up but never reported.
 
 **Forged syslog.** UDP source addresses can be forged by anything on the path,
-and RemotePower now acts on what the lines say, so a forged datagram from the
+and RemotePower acts on what the lines say, so a forged datagram from the
 firewall's address could name an address of its choosing. Let only the firewall's
 address reach the receiver's port, as described in
 [Inbound tokens](inbound-tokens#security).
@@ -448,7 +462,9 @@ signature names can appear in the text.
   [edge blocklist](ip-intel#the-edge-blocklist), these addresses are
   candidates for it like any other the server found.
 - **It does not raise an alert for a scan or a decoy hit.** They are reported and
-  shown on the Threat Intel page. Failed sign-ins do raise the brute-force alert.
+  shown on the Threat Intel page, and the **Addresses Reported** news item
+  names a reported address like any other. Failed sign-ins do raise the
+  brute-force alert.
 - **It does not read other formats.** A firewall whose lines are not pf
   `filterlog`, RouterOS, Suricata or CrowdSec lines is stored on the Logs tab and
   not read further.
@@ -459,7 +475,7 @@ signature names can appear in the text.
 
 | You see | Meaning |
 |---|---|
-| No **Firewalls and routers** card | The card is for administrators. |
+| No **Firewalls and routers** card | The card is for administrators, and on a multi-tenant install for the platform operator. |
 | The firewall is missing from **Log sources** | The switch is off, or no line of a kind in this guide has arrived since you turned it on. Check first that lines reach the host's Logs tab: [Reading the symptoms](inbound-tokens#reading-the-symptoms). |
 | Firewall log: **Not understood** | Lines arrived from `filterlog` or a RouterOS firewall rule and none could be read. Compare one with the examples above. |
 | Firewall log: **Reading**, but no attackers | Normal on a quiet network. A scan needs 10 ports or 25 refused packets within 30 minutes. |

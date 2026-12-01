@@ -1,7 +1,7 @@
 # Advanced: scaling RemotePower to a heavy fleet (1000+ agents)
 
-> **ADVANCED — you do NOT need most of this for a normal install.** Since
-> v6.1.0, a single box already runs the full single-node stack by default —
+> **ADVANCED — you do NOT need most of this for a normal install.** A single
+> box already runs the full single-node stack by default —
 > PostgreSQL, gunicorn/Flask, the out-of-band scheduler and a co-located
 > scanner satellite, all provisioned automatically by
 > [`install-server.sh`](install) / `docker compose up` with no flags — and
@@ -33,14 +33,14 @@ agents ──HTTPS──> nginx ──proxy_pass──> gunicorn (threaded worke
 
 Two facts drive everything below:
 
-1. **The app is a persistent gunicorn/Flask server** (the only server since
-   v6.1.0 — CGI/fcgiwrap is retired). Request state (context, output buffer, DB
+1. **The app is a persistent gunicorn/Flask server** (the only server).
+   Request state (context, output buffer, DB
    connections) is thread-local, so a worker serves requests concurrently on
    threads with no per-request fork/startup cost — which is *great* for
    horizontal scaling (any node can serve any request) and means **throughput
    is bounded by `--workers` × `--threads`, not process spawn cost.**
 2. **All shared state lives in the storage backend.** **PostgreSQL is the
-   single-node default since v6.1.0.** With the flat-JSON backend
+   single-node default.** With the flat-JSON backend
    (`--no-postgres`) that's files guarded by per-file locks — fine at small
    scale, a contention point under concurrent writes. The backend is pluggable
    (`json` → `sqlite` → `postgres`); **Postgres is what makes concurrent writes
@@ -67,15 +67,15 @@ Each heartbeat is a short read-modify-write. The work is small; the limit is
 ## How do I know what's actually serving? (verify, don't guess)
 
 Open **Server Status** in the app (the sidebar item that watches RemotePower
-itself) → the **“Serving & runtime”** panel at the top. It shows, live from the
-process handling your request:
+itself) → the **Health** tab → the **“Serving & runtime”** card, under the control-plane
+readiness card. It shows, live from the process handling your request:
 
 | Row | What it tells you |
 |-----|-------------------|
 | **Storage backend** | `PostgreSQL` / `SQLite` / `JSON files` — the active `RP_STORAGE_BACKEND`. |
-| **Request tier** | `WSGI · gunicorn` (the only server) — how requests are executed. |
+| **Request tier** | `WSGI · gunicorn + Flask` (the only server) — how requests are executed. |
 | **Out-of-band scheduler** | `Running` (with a live heartbeat age), `Configured — no heartbeat` (flag set but the process is dead — fix it), or `Off`. |
-| **Per-request maintenance** | Whether the maintenance sweeps (about 77) run *inside each request* or are *offloaded to the scheduler*. |
+| **Per-request maintenance** | Whether the maintenance sweeps (81) run *inside each request* (`Runs in each request`) or are *offloaded to the scheduler* (`Offloaded to scheduler`). |
 
 A green check means the lever below is engaged. This is the fastest way to
 confirm a change actually took effect after you edit `api.env` and restart.
@@ -132,15 +132,22 @@ dead end for Step 4.
 ## Step 2 — Raise the agent poll interval
 
 The single cheapest lever. The server pushes `poll_interval` to agents in the
-heartbeat response, so you change it centrally and the fleet adopts it:
+heartbeat response, so you change it centrally and the agent adopts it on its next
+report (10 to 3,600 seconds):
 
-- Set a fleet default under **Settings** (`default_poll_interval`), or per
-  host / per group.
+- **Settings → General → Default poll interval** (`default_poll_interval`) is the
+  interval a host gets **when it enrols**. Hosts that already exist keep theirs.
+- For a fleet that already exists, select the hosts on the Hosts page and use
+  **Bulk actions → Edit attributes** (poll interval), apply a **host profile**
+  (up to 500 hosts at a time, see [sites](sites)), or change one host in its
+  drawer.
 - For 1000+ agents, **120–300 s** is usually the sweet spot — it cuts heartbeat
-  req/s by 2–5× with no loss of useful signal (offline detection still works;
-  `online_ttl` is derived from the interval).
-- Bump `online_ttl` (`DEFAULT_ONLINE_TTL`) to match if you raise the interval a
-  lot, so a host isn't flagged offline between polls.
+  req/s by 2–5× with no loss of useful signal.
+- A host is shown offline after **5 missed polls** (**Settings → Alert parameters →
+  Reachability → Offline after N missed polls**), or after the **Online TTL**
+  (**Settings → General**, 300 seconds by default) if that is longer, plus 10 seconds.
+  A longer interval therefore lengthens the offline threshold by itself, and you
+  only need to raise the Online TTL if you want a higher floor.
 
 Sysinfo, package lists, drift, and logs are already sent on *slower* multiples
 of the poll (every N polls), so raising the base interval thins everything
@@ -164,6 +171,15 @@ load benchmark; see the note on the arithmetic above.
   memory/context-switch overhead without more throughput on a CPU-bound host).
 - **Threads** — the work is I/O-bound on the DB, so oversubscribe here: 8–16
   threads per worker is a good starting point.
+- **Memory** — each worker keeps the rows of the hosts and of the other stores that did not change since
+  its last read, so a page does not parse them again. The allowance is `RP_ROW_CACHE_MB` (64 MB of stored
+  text by default, which takes about six times that in memory). With 800 hosts, everything a page reads
+  comes to about 48 MB, of which the package lists are 11 MB. A store is only kept when it is smaller than a
+  quarter of the allowance, so raise it for a larger fleet or for large package lists; lower it, or set `0`,
+  when the server has little memory (SQLite and PostgreSQL only; see [environment-variables](environment-variables)).
+- **Garbage collection** — the app and the scheduler run Python's collector every 20000 new objects, not
+  every 2000, so it does not walk the kept rows over and over: at 800 hosts that is about a quarter less
+  CPU for the heaviest pages, with the same memory. `RP_GC_THRESHOLD` sets it (`off` keeps the interpreter's own).
 - Edit the unit, then `systemctl daemon-reload && systemctl restart remotepower-wsgi`.
 - Keep `proxy_read_timeout 130s` (already set in the shipped nginx snippet)
   for the slow AI / scan endpoints and the `/api/exec/wait` long-poll; those
@@ -173,9 +189,9 @@ Rule of thumb: enough `workers × threads` that steady-state heartbeat req/s
 (Step 1 arithmetic) uses well under half the pool, leaving headroom for UI +
 bursts. See [wsgi](wsgi) for the full worker-model writeup.
 
-### The out-of-band maintenance scheduler (v5.5.0, default on)
+### The out-of-band maintenance scheduler (default on)
 
-RemotePower runs about 79 maintenance sweeps (the `run_*_if_due` family and its
+RemotePower runs 81 maintenance sweeps (the `run_*_if_due` family and its
 siblings). Left in-process they'd
 **piggy-back on request traffic** — convenient on a single node, but it means
 (a) no traffic ⇒ no maintenance, (b) every request makes dozens of "is it due?" DB
@@ -189,9 +205,10 @@ systemctl daemon-reload && systemctl enable --now remotepower-scheduler
 systemctl restart remotepower-wsgi
 ```
 
-A host file-lock plus (on Postgres) a `pg_advisory_lock` make it **leader-elected**:
+A host file-lock plus (on Postgres) a lease row in the database (renewed every tick, so it lapses about three ticks after a leader stops) make it **leader-elected**:
 run one scheduler per node and exactly one — the elected leader — executes the
-sweeps, so it is HA-safe across the load-balanced topology in Step 4. Measured
+sweeps, so it is HA-safe across the load-balanced topology in Step 4 (the Postgres lock is a
+session-level lock: see the PgBouncer note in Step 5b). Measured
 **roughly an order of magnitude lower request latency** on a networked Postgres backend (a single staging observation, not a benchmark — see wsgi.md; the request path
 no longer makes the per-request due-checks). Roll back by disabling the unit,
 removing `RP_EXTERNAL_SCHEDULER` from `api.env`, and restarting the worker — the
@@ -268,8 +285,9 @@ agents / UI ──> Load Balancer (TLS) ──> app node 1 ─┐
 >   blueprints you run on the server (a run on one node and a destroy on another
 >   would not find the state)
 >
-> …plus the **served agent binary** at `/var/www/remotepower/agent/`
-> (`remotepower-agent`, its `.asc` signature, and any beta binary).
+> …plus the **served agent files** at `/var/www/remotepower/agent/`
+> (`remotepower-agent`, the Windows and macOS agent scripts, their `.asc` signatures,
+> and any beta binary).
 >
 > For a multi-node deployment:
 > 1. **Put `DATA_DIR` on shared storage** (NFS / EFS / a clustered FS) mounted
@@ -341,9 +359,11 @@ connections map onto a small, stable set of real Postgres sessions.
   `127.0.0.1:6432`, or a central pooler). Then point RemotePower's DSN at
   PgBouncer instead of Postgres directly.
 - **Transaction pooling is safe here.** RemotePower's Postgres driver disables
-  server-side prepared statements (`prepare_threshold=None`) and uses only
-  transaction-scoped advisory locks (`pg_advisory_xact_lock`), both of which
-  are compatible with PgBouncer's transaction-pooling mode.
+  server-side prepared statements (`prepare_threshold=None`). The schema check
+  at start-up takes a transaction-scoped advisory lock (`pg_advisory_xact_lock`)
+  inside one transaction, and the scheduler elects its leader node with a lease
+  row, not a session lock, so nothing depends on a connection staying the same
+  server connection. All of it works with PgBouncer's transaction-pooling mode.
 - For HA, set PgBouncer's upstream `host=pg-primary,pg-standby` so the pooler
   follows a failover (or keep RemotePower's own multi-host DSN and point it at a
   per-node PgBouncer — either layering works).
@@ -364,7 +384,7 @@ or multi-host deployment:
 | LB → app node | **No** (the examples forward to nginx `:80`) | run the app nodes' nginx with TLS and point the LB at `:443`, **or** keep this hop on a trusted private network/VPC |
 | app node → PostgreSQL | **No** unless you ask | add `?sslmode=require` (or `verify-full` with a CA) to the DSN; set Postgres `ssl=on` |
 | app node → PgBouncer | local socket / loopback by default | keep PgBouncer on `127.0.0.1` (no network exposure), or require TLS if central |
-| PgBouncer → PostgreSQL | **No** unless you ask | set `sslmode` in the pgbouncer `[databases]` line (the setup script takes `PG_SSLMODE`) |
+| PgBouncer → PostgreSQL | `prefer` in the setup script: encrypted only if the server offers it | set `sslmode` in the pgbouncer `[databases]` line to `require` or `verify-full` (the setup script takes `PG_SSLMODE`) |
 | primary ↔ standby replication | **No** unless you ask | `sslmode=require` in the standby's `primary_conninfo` + Postgres `ssl=on` |
 
 Rule of thumb: terminate client TLS at the edge, and either **put every internal
@@ -387,7 +407,9 @@ At 1000+ agents the time-series and logs are what grow. Keep them bounded:
   [data-retention](data-retention).
 - **`POST /api/db-maintenance`** (Settings → Advanced → **Run maintenance now**)
   purges records older than your retention limits and, on SQLite, runs `VACUUM`, a WAL
-  checkpoint and an integrity check. The same sweep runs once a day on its own.
+  checkpoint and an integrity check. Only administrators can run it. The purge also runs once a
+  day on its own. On SQLite the log file is also checkpointed every hour, and a `VACUUM` with an
+  integrity check runs every week.
 - Agent log rotation is on by the agent side; server-side rolling buffers are
   capped.
 
@@ -421,22 +443,19 @@ When enforcement is on, a host belonging to another tenant is invisible: it
 is filtered out of every fleet list and aggregate, and addressing it by id
 returns **404**, never 403 (a 403 would confirm the id exists).
 
-Limit: **200 tenants** per instance.
+Limit: **200 tenants** per instance, and the built-in `default` tenant counts as one of them.
 
 ### Which tenant a new account lands in
 
 **Every account-creation path stamps a tenant**. `POST /api/users`
 and Admin → Users stamp the **creator's** tenant; SSO/SAML/SCIM/LDAP JIT
-provisioning stamps `sso_default_tenant` (see [sso](sso)).
+provisioning stamps `sso_default_tenant` (see [sso](sso)). An administrator makes at most 1,000 accounts by hand for an organisation: the next answers 400, and a tenant that fills its own
+limit does not take the operator's.
 
 This matters because an account with no `tenant_id` falls back to `default`, and
 an account with `role=admin` in the `default` tenant *is* a platform superadmin.
-Before v7.0.0 nothing stamped one, so adding a customer's administrator through
-Admin → Users silently granted them full cross-tenant control — and a
-**tenant** admin creating an account produced one that outranked its own
-creator, which was a privilege-escalation path rather than merely a footgun.
-Both are closed: a superadmin's new accounts land in `default` as before, a
-tenant admin's land in that admin's tenant, and a tenant admin can no longer
+So a new account is stamped with a tenant: a superadmin's new accounts land in
+`default`, a tenant admin's land in that admin's tenant, and a tenant admin cannot
 read, promote or delete accounts outside it.
 
 You still need an explicit assignment to place an account in a tenant that is
@@ -445,7 +464,7 @@ You still need an explicit assignment to place an account in a tenant that is
 ```bash
 # 1. create the operator (Admin → Users, or the API). Created by a
 #    superadmin, this account lands in `default` — i.e. it IS a superadmin
-#    until step 2 runs.
+#    until step 2 runs. Creating an administrator asks for a fresh step-up.
 curl -sS -X POST https://rp.example.com/api/users \
   -H "X-Token: $SUPERADMIN_TOKEN" -H 'Content-Type: application/json' \
   -d '{"username":"acme-admin","password":"…","role":"admin"}'
@@ -489,8 +508,11 @@ curl -sS -X POST https://rp.example.com/api/tenants/tn_8kQ2v1Ab/users \
   -d '{"username":"acme-admin"}'
 ```
 
-This is the **only** way a `tenant_id` is ever set on an account. Re-running it
-with a different tenant moves the user.
+A new account takes its creator's tenant, so this is how you place an account in a
+different tenant, and how you move one. Re-running it with another tenant moves the user.
+Both this and creating an administrator account ask for a fresh **step-up**: confirm your
+password or a code with `POST /api/auth/step-up` first, and the confirmation counts for 10
+minutes. An API key cannot step up and gets 403, so script this with a signed-in session.
 
 **3. Assign the tenant's hosts.** A host's tenant is set through the normal
 host-save endpoint; the `tenant` field is accepted **only from a superadmin**,
@@ -514,7 +536,7 @@ platform-operator concern.
 
 In the page, a platform superadmin clicks **Branding** on the tenant's row in
 **Settings → Security → Tenants**. A tenant's own admin finds **Your tenant's
-branding** under the installation's Branding in **Settings → General**. Both open
+branding** under the installation's Branding in **Settings → Advanced**. Both open
 one dialog with the name and the accent. For a script, the same thing over the API:
 
 ```bash
@@ -569,12 +591,10 @@ summary is:
   a superadmin may change the group→role map. See [sso](sso).
 - **A tenant admin cannot promote itself.** `/api/tenants*` is gated on
   superadmin specifically so a tenant admin cannot
-  `POST /api/tenants/default/users {self}` its way to platform control. Until
-  v7.0.0 that gate had an open side door: account creation stamped no tenant, so
-  a tenant admin could create an admin account (which landed in `default`, and
-  was therefore a superadmin), log in as it, and use *that* to move itself. The
-  account-management endpoints are tenant-scoped now — a tenant admin sees,
-  creates, promotes and deletes only within its own tenant.
+  `POST /api/tenants/default/users {self}` its way to platform control. The
+  account-management endpoints are tenant-scoped: a tenant admin sees,
+  creates, promotes and deletes only within its own tenant, and an account it
+  creates lands in that tenant.
 - **API keys inherit their creator's tenant** and are filtered by it, so a
   tenant admin's key cannot read across tenants.
 

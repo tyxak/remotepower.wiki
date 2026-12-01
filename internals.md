@@ -42,16 +42,16 @@ By the numbers:
 
 | Thing | Count |
 |---|---|
-| Server Python (`server/cgi-bin/`) | ~163,000 lines |
-| The main API module (`api.py`) | ~81,000 lines |
-| Focused sibling modules | ~140 |
-| HTTP routes (exact + templated) | ~540 exact, ~451 pattern |
-| Request handlers (`handle_*`) | ~900 |
-| Typed request-body models | ~280 |
+| Server Python (`server/cgi-bin/`) | ~186,000 lines |
+| The main API module (`api.py`) | ~85,000 lines |
+| Focused sibling modules | ~175 |
+| HTTP routes (exact + templated) | ~544 exact, ~470 pattern |
+| Request handlers (`handle_*`) | ~930 |
+| Typed request-body models | ~290 |
 | Homelab integration connectors | 53 (+ a generic HTTP probe) |
-| Background maintenance sweeps | ~79 |
-| Frontend JS files (no bundler) | 66 |
-| Test methods across ~1,200 files | ~22,000 |
+| Background maintenance sweeps | 81 |
+| Frontend JS files (no bundler) | ~75 |
+| Test methods across ~1,535 files | ~29,400 |
 
 ---
 
@@ -64,18 +64,15 @@ layer. What happens next is the interesting part.
 
 The Flask route does almost nothing: it copies the WSGI environ into a
 thread-local request context (`_RCTX`) and calls `api.main()` — the same
-`main()` that has existed since the project's CGI days. The whole dispatch table,
-the auth and CSRF enforcement, the read-only-role gate, the ~79 maintenance
-sweeps: all unchanged. Only the shell around them changed.
+`main()` that the handlers were written against. The whole dispatch table,
+the auth and CSRF enforcement, the read-only-role gate and the 81 maintenance
+sweeps live behind it, and the handlers know nothing about the transport.
 
-That's not an accident. Earlier releases ran the server as CGI behind fcgiwrap (one
-process per request) and later an SCGI prefork worker. The cutover to gunicorn +
-Flask was designed as *"swap the entry point, keep the handlers,"* which was only
-cheap because the dispatcher had already been refactored from a giant `if/elif`
-chain into a **table-driven router**. Handlers write their response the old way —
+That is by design: the entry point can change without touching a handler, because the
+dispatcher is a **table-driven router**, not a chain of `if/elif`. Handlers write their response with
 `print()`, `respond()`, raw `sys.stdout.buffer.write()` for downloads — and
 `wsgi.py` captures that into a per-request buffer and wraps it in a real
-`flask.Response`. The ~20 streaming/export handlers needed *zero* changes.
+`flask.Response`. The streaming and export handlers work the same way.
 
 ### A request's journey
 
@@ -175,7 +172,7 @@ backends and 500s on the third is the bug we design against.
 
 ## The maintenance sweeps
 
-RemotePower has ~79 periodic jobs: poll integrations, check disk headroom, expire
+RemotePower has 81 periodic jobs: poll integrations, check disk headroom, expire
 confirmations, sample SMART/GPU history, run scheduled backups, re-scan for CVEs,
 and so on. There is no cron inside the app and no external job runner. Each sweep
 is a `run_<x>_if_due()` function with a cheap "is it time yet?" gate backed by a
@@ -183,7 +180,7 @@ persisted timestamp.
 
 By default a dedicated, leader-elected
 `remotepower-scheduler.service` process runs them out of band — one leader across
-a cluster, chosen by file-lock or `pg_advisory_lock`. With `--no-scheduler` the
+a cluster, chosen by file-lock or, on Postgres, a lease row. With `--no-scheduler` the
 sweeps fall back to their original home: piggy-backing on request traffic, where
 `main()` runs the due ones at the tail of a request. Either way the "is it due?"
 check reads a lightweight config snapshot (`_config_ro()`) so a not-due sweep
@@ -245,8 +242,8 @@ the UI.
 
 ## The frontend: a framework you can read
 
-The dashboard is one `index.html` (~13,000 lines), one main `app.js` (~34,000
-lines), and ~65 supporting JS modules — all vanilla, all served as-is. No
+The dashboard is one `index.html` (~13,800 lines), one main `app.js` (~35,000
+lines), and ~70 supporting JS modules — all vanilla, all served as-is. No
 framework, no build, no bundler. State lives in a few module-scoped objects;
 rendering is `innerHTML` with escaped values plus targeted DOM updates.
 

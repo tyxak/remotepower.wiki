@@ -7,7 +7,7 @@ It is **read-only**, and it is scoped to what you can already see: a query
 cannot return a host your role or tenant would hide from you elsewhere.
 
 Not to be confused with **[Fleet Query](fleet-query)** (**Fleet → Query**), which is the quick
-host filter made of ready-made boxes. Data Explorer works on ten kinds of rows, not only hosts,
+host filter made of ready-made boxes. Data Explorer works on twenty-one kinds of rows, not only hosts,
 and its API accepts nested AND/OR/NOT conditions.
 
 ## Using the page
@@ -15,7 +15,8 @@ and its API accepts nested AND/OR/NOT conditions.
 1. Choose the **Entity** (see below).
 2. Click **Add condition**. Each condition is a field, an operator and a value. Use as many as you
    need. The page joins them with AND. The operator **in** takes a comma-separated list, and **is
-   set** needs no value. A value that looks like a number is sent as a number.
+   set** needs no value. The page sends a value exactly as you typed it, and the server reads it
+   against the field, so `7302` finds the hosts whose processor model contains 7302.
 3. Optionally choose **Sort by** and a direction.
 4. Click **Run query**. The table shows the first rows and says how many matched.
 5. To keep the query, type a template name, tick **Shared with team** if you want that, and click
@@ -24,7 +25,7 @@ and its API accepts nested AND/OR/NOT conditions.
 The page builds a flat AND list because that covers most questions. For OR and NOT, call the API
 (see [API](#api)); the same engine runs both.
 
-## The thirteen entities
+## The twenty-one entities
 
 The page lists them by these names.
 
@@ -43,6 +44,14 @@ The page lists them by these names.
 | `apps` | (host, app the agent found on it) | "which hosts run Jellyfin, and which of those listen on loopback only" |
 | `traffic` | (host, direction, remote address, port, program) | "which hosts talk to an address they never used before, and how much do they send it" |
 | `detections` | (host, finding of the last Detections sweep) | "which hosts have a critical finding, and which rule found it" |
+| `hardware` | host | "which hosts have this CPU", "which hosts are this make and model", "which hosts have a disk of this model" |
+| `sql_servers` | (Windows host, SQL Server instance) | "which hosts run a SQL Server that Microsoft no longer patches", "which instances never got an update" |
+| `browser_extensions` | (host, browser extension) | "which hosts have an extension that can read every site and its cookies" |
+| `windows_updates` | (Windows host, pending update) | "which hosts wait for a critical update, and which update it is" |
+| `service_restarts` | (host, service that runs replaced code) | "which services still run code an update replaced, and on which hosts" |
+| `interfaces` | (host, network interface) | "which host has this address or MAC", "which interfaces drop packets" |
+| `volumes` | (host, mounted volume) | "which volumes are nearly full, read-only or stalled" |
+| `security_news` | critical item of the Security news tab | "which critical news items name software that runs on my hosts, and is it reachable from the Internet" |
 
 ## Conditions
 
@@ -61,6 +70,14 @@ Combine them with `and`, `or` and `not`, nested up to six deep:
 
 Operators: `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `contains`
 (case-insensitive substring), `in` (value is a list), `exists`.
+
+A value is read against the field it meets, so digits work for a text field and for a number
+field. A text field and a number are compared as text: `{"field": "cpu_model", "op": "contains",
+"value": 7302}` and `"7302"` find the same hosts. A number field and text that is only a decimal
+number (`"8"`, `"1.5"`) are compared as numbers. A true/false field and the words `true` and
+`false`, in any case, are compared as the flag. Anything else finds nothing: a word against a
+number field, a number against a true/false field, and `gt` or `lt` on a text field, which is
+never read as a number. Text is compared as written, so the serial `00123` is not equal to `123`.
 
 `exists` means *present and not empty*, which is worth knowing for the
 tri-state fields below.
@@ -105,6 +122,45 @@ sortable, which is why nothing could rank hosts by uptime before.
 Both are empty when the host has not reported a package scan, so a host that was never checked is not read as
 "nothing waiting". `{"field": "security_updates", "op": "gt", "value": 0}` finds the hosts that reported a fix
 waiting.
+
+### Operating system support
+
+| Field | Notes |
+|---|---|
+| `os_support` | `supported`, `soon` (the support ends within the warning period you set under Alert parameters, 90 days by default), `ended`, or `unknown` for a release RemotePower has no end date for |
+| `os_eol_date` | the last day of security updates, as `YYYY-MM-DD`; empty when `os_support` is `unknown` |
+| `os_eol_days` | the days left until then; negative once the support has ended |
+
+It is the verdict the Needs-attention digest, the compliance report, the risk score and the advisory use, for Linux and Windows hosts. A Linux host's release is the one its last package list reported (the os-release of the host, kept with the host); a host that has not sent a package list since 8.0.2 is judged by the text of its operating system until it does. `{"field": "os_support", "op": "eq", "value": "ended"}` lists
+the hosts that no longer get security updates from their vendor, and `{"field": "os_support", "op": "eq", "value": "unknown"}` the hosts whose release is not in the table, which is the list to
+check when a new release comes out. A date moves with the clock, so `os_eol_days` is the field to sort and compare by.
+
+### Lists a host reported
+
+| Field | Notes |
+|---|---|
+| `extensions`, `extensions_risky` | the browser extensions on the host and how many of them deserve a look (see `browser_extensions` below for the rows) |
+| `restart_services` | the services that still run code an update replaced (see `service_restarts`) |
+| `sql_instances`, `sql_unsupported` | the SQL Server instances on a Windows host and how many run a release Microsoft no longer patches (see `sql_servers`) |
+
+A host that never sent the list has an empty cell, and a host that sent an empty list has a 0, so `{"field": "restart_services", "op": "gt", "value": 0}` finds the hosts with something to restart and
+leaves out the ones that were never asked.
+
+### Windows hosts
+
+| Field | Notes |
+|---|---|
+| `win_build`, `win_ubr` | the build number (`22631`) and the revision after it (`3593`), which changes with every cumulative update. `win_ubr` is a number, so `lt` finds the hosts that are behind |
+| `win_display_version` | `23H2`, `24H2`; the release id (`1909`) on a build from before 20H2 |
+| `win_edition`, `win_product` | the edition id (`Professional`) and the product name as the registry keeps it |
+| `win_family` | `Windows 11`, `Windows 10` and so on, from the build number; the product name for a server (the installation type says which a system is, so a multi-session Windows 11 host is `Windows 11`) |
+| `shares_count` | the file shares an operator made on the host. The default administrative ones (`ADMIN$`, `C$`, `IPC$`, any name ending in `$`) are not counted |
+| `tpm_present`, `tpm_ready` | the TPM as Windows reports it: true or false |
+
+All of them are empty for a host that never reported them, such as a Linux or macOS host, or a Windows host whose probe could not answer: `tpm_present` of `false` means the host said it has
+no TPM, and an empty one means it never said. Use `win_family`, not
+`win_product`, to find the hosts that are still on Windows 10: the product name of many Windows 11 hosts says
+"Windows 10". See [Windows version and build](windows-client#windows-version-and-build).
 
 ### Hardware and storage health
 
@@ -157,7 +213,7 @@ hosts that were never asked. To find the silent ones, use `not` + `exists`.
 `device_id`, `device_name`, `cve_id`, `severity`, `package`, `fixed_version`, `fix_status`,
 `ignored`.
 
-`fix_status` is `fixed`, `newer_release`, `none` or `unknown`, as explained in
+`fix_status` is `fixed`, `reboot`, `newer_release`, `none`, `pro` or `unknown`, as explained in
 [cve](cve#fix-status). `ignored` is true for a finding you accepted as a risk. These rows
 are the stored scan results, so they are as fresh as the last CVE scan.
 
@@ -170,7 +226,12 @@ neither dormant nor ignored. `exists` is false when the file is gone. See [drift
 
 ### `packages`
 
-`device_id`, `device_name`, `package`, `version`, `ecosystem`.
+`device_id`, `device_name`, `package`, `version`, `ecosystem`, `manager`, `publisher`, `installed`.
+
+`manager` is `windows` for a program of a Windows host, `macos` for an application of a Mac and
+`brew` for one of its Homebrew packages. It is empty for a package of a Linux distribution, which
+has an `ecosystem` instead. `publisher` and `installed` (the install date, `YYYY-MM-DD`) are filled
+for Windows programs, and are empty where the host does not report them.
 
 Versions are strings, so compare them with `contains` (`"3.0."`) rather than
 `gt` — a string comparison would put `3.10` before `3.9`.
@@ -285,12 +346,116 @@ What the last [Detections](detections) sweep found, one row for each finding. `r
 rule found, `detail` is the sentence of the alert, and `raised_at` is empty for a finding that was held back or has not been raised yet. A host shows its five worst findings. The
 entity is listed, and answers, only while the Detections module is on.
 
+### `hardware`
+
+`device_id`, `device_name`, `group`, `site`, `os`, `monitored`, `vendor`, `model`, `serial`, `chassis`, `bios_vendor`, `bios_version`, `bios_date`,
+`bios_age_days`, `cpu_model`, `cpu_count`, `mem_total_mb`, `memory_modules`, `memory_installed_mb`, `memory_type`, `memory_speed`, `disk_total_gb`, `disk_count`, `disk_models`,
+`raid_arrays`, `gpu_count`, `gpu_models`, `reported_at`.
+
+What the agents already report about each host, one row for each host you can see. `vendor`, `model` and `serial` come from the
+host's DMI or WMI record (a Linux agent needs root to read them), `cpu_model` and the memory, disk and graphics columns from the
+host's own report and its hardware record, the same data as the host's Hardware tab. `memory_type` and `memory_speed` list the
+different values the host's memory modules report (`DDR4`, `2933 MT/s`), and `memory_installed_mb` is the total of the modules.
+`disk_count` counts the disks that report SMART, and `disk_models` lists their models. `reported_at` is when the host's hardware
+record was last stored.
+
+A host that has not reported something has empty cells there, and a count is empty rather than zero for a list the host never sent,
+so `{"field": "vendor", "op": "exists"}` leaves out the hosts whose agent could not read the DMI record. Examples:
+`{"field": "cpu_model", "op": "contains", "value": "EPYC"}` finds hosts by processor, and
+`{"and": [{"field": "vendor", "op": "eq", "value": "Dell Inc."}, {"field": "model", "op": "contains", "value": "R740"}]}` finds hosts
+by make and model.
+
+The serial number is shown to the people who see it on the host's Hardware tab, for the hosts their role and tenant let them see.
+Serial numbers of memory modules and disks are not in the entity.
+
+`bios_vendor`, `bios_version` and `bios_date` are what the host's BIOS says about itself: a Linux agent reads the three strings the
+kernel publishes from the DMI tables (no root needed), a Windows agent reads the SMBIOS strings Windows keeps in its registry (not WMI, which would move a release date by the time zone), and a Mac agent reports the version of its
+firmware and no date, since a Mac has none. `bios_date` is `YYYY-MM-DD` and `bios_age_days` the days since then, so
+`{"field": "bios_age_days", "op": "gt", "value": 1095}` finds the hosts whose BIOS is more than three years old, and
+`{"field": "bios_date", "op": "exists"}` leaves out the hosts that gave no date. A host that has not reported a BIOS has empty cells.
+
+### `sql_servers`
+
+`device_id`, `device_name`, `group`, `site`, `os`, `monitored`, `instance`, `edition`, `build`, `product`, `support`, `support_end`, `rtm`, `wow64`,
+`newest_build`, `behind`.
+
+One row for each SQL Server instance a Windows agent found on a host you can see, read from the host's registry. `build` is the version the engine runs (`16.0.4135.4`) and `product`
+the release it belongs to (`SQL Server 2022`; empty for a release the server does not know). `support` is `supported`, `soon` (the last day of security updates is within 180 days),
+`ended` or `unknown`, and `support_end` is that last day. `rtm` is true when the instance still runs the build its release shipped with, so no service pack and no cumulative update has
+been installed. `newest_build` is the newest build of the same release on the hosts you can see, and `behind` is true when this instance runs an older one; nothing outside the hosts you
+can see is compared. Examples: `{"field": "support", "op": "eq", "value": "ended"}` finds the instances nobody patches any more, and
+`{"and": [{"field": "behind", "op": "eq", "value": true}, {"field": "product", "op": "eq", "value": "SQL Server 2019"}]}` the 2019 instances that are behind another host's.
+
+### `browser_extensions`
+
+`device_id`, `device_name`, `group`, `site`, `os`, `monitored`, `browser`, `account`, `profile`, `extension_id`, `name`, `version`, `enabled`, `risky`, `flags`, `permissions_count`,
+`all_sites`.
+
+One row for each extension the agents found in the browsers of a host you can see (Chrome, Edge, Brave, Chromium, Vivaldi and Firefox), for each account and profile that has it. `flags` lists what its
+permissions allow (`all_sites`, `cookies`, `native_messaging`, `request_control`, `debugger`, `management`, `history`), `all_sites` is true when it can read every site, and `risky` is the
+verdict the host's page and the search across the fleet give. The agent lists at most 300 extensions of a host, and a host with no browser has no row.
+`{"and": [{"field": "all_sites", "op": "eq", "value": true}, {"field": "flags", "op": "contains", "value": "cookies"}]}` finds the extensions that read every site together with its cookies.
+
+### `windows_updates`
+
+`device_id`, `device_name`, `group`, `site`, `os`, `monitored`, `title`, `kb`, `severity`, `security`, `categories`, `size_mb`, `downloaded`.
+
+One row for each update the last Windows Update search of a Windows host listed as waiting (a Defender definition update is not one). `severity` is Microsoft's word for it (`critical`, `important`,
+`moderate`, `low`) or `unspecified`, `security` is true for an update in the category Security Updates or one that has a severity, and `downloaded` says whether it is already on the host. A host lists at
+most its first fifty updates, so its count in `devices` can be higher. `{"field": "severity", "op": "eq", "value": "critical"}` finds the hosts that wait for a critical update.
+
+### `service_restarts`
+
+`device_id`, `device_name`, `group`, `site`, `os`, `monitored`, `unit`, `services_listed`, `services_total`.
+
+One row for each service that still runs code an update replaced, from the last answer of `needrestart` on a Linux host that has it installed. `services_total` is how many the agent saw and
+`services_listed` how many of them are in the list, so a list that was cut says so. A host that reports none has no row.
+
+### `interfaces`
+
+`device_id`, `device_name`, `group`, `site`, `os`, `monitored`, `iface`, `ip`, `mac`, `rx_bps`, `tx_bps`, `rx_errors`, `tx_errors`, `rx_drops`, `tx_drops`, `errors_delta`, `drops_delta`.
+
+One row for each network interface a host lists, with its address and MAC and, when the agent sends counters for it, what it moves (`rx_bps`, `tx_bps`, bytes a second over the last interval) and what it
+has dropped since the host booted. `errors_delta` and `drops_delta` are what accrued since the report before, the numbers the NIC alert is judged on. An interface with no counters has empty cells
+there. `{"field": "mac", "op": "contains", "value": "52:54:00"}` finds the hosts with a network card of that maker.
+
+### `volumes`
+
+`device_id`, `device_name`, `group`, `site`, `os`, `monitored`, `path`, `fstype`, `used_gb`, `total_gb`, `free_gb`, `percent`, `inode_percent`, `read_only`, `network`, `server`, `stalled`.
+
+One row for each volume a host lists as mounted. `percent` is the share of the space used and `inode_percent` of the inodes, `free_gb` what is left, and `read_only`, `network` (a share another host
+serves, with its `server`) and `stalled` (a share that does not answer) are what the agent says. A stalled share has no figures. `{"field": "percent", "op": "gt", "value": 90}` finds the volumes
+that are nearly full, whatever the host.
+
+### `security_news`
+
+`id`, `feed`, `title`, `link`, `published`, `seen_at`, `outcome`, `reasons`, `cves`, `cvss`, `software`, `running_software`, `running_count`, `exposed`, `hosts`, `host_basis`, `host_names`, `needs_a_look`, `cleared`.
+
+One row for each critical item the [Security news watch](cve#security-news-watch) lists, the same items the **Security news** tab shows. `published` and `seen_at` are unix times, `outcome` is what the
+watch did (`listed`, `alerted`, `scanned`, `scan_waiting`, `scan_refused`, `over_limit`, `baseline` or `stale`) and `reasons` the words for why the item counts as critical. `software` is what the item
+names that is installed on some host, `running_software` what it names that runs on some host (as the hosts are now, as on the tab), `exposed` says a program of that name listens on a port that is open
+to the Internet, and `hosts` is how many hosts have the software (`host_basis` says whether they run it or only have it installed, and `host_names` lists the first ten). An item that names no software
+has an empty `hosts`, and one that names software no host has says 0. `needs_a_look` is true for an item the red **!** counts, and `cleared` for one an operator cleared.
+`{"field": "exposed", "op": "eq", "value": true}` finds the items about software that is reachable from the Internet.
+
+Only the platform operator gets rows, as only the operator reads the tab: the software an item names comes from every host of the installation. Anyone else gets no rows and no error, so a
+template that is shared answers nothing for them.
+
 ## Saved queries
 
 Saved on the server, not in your browser. Private to your account by default,
 tenant-scoped, shareable with your team when you choose. Data Explorer,
 Fleet Query and the metric explorer on Trends share one store, and each page lists
 only its own kind of query. You can delete your own saved queries, and an admin can delete any.
+
+**Show a saved query on Home.** Each saved query in the list has a **Show on Home** button. The **Saved queries** card on Home then shows how many rows that query matches now, and
+clicking its name opens the Data Explorer with the query run. **Remove from Home** takes it off again. You can show five at most. The choice is yours alone: it is kept with your
+account, so a query you share is not on anyone else's Home, and the card is off until you add it in **Customize**.
+
+The count is the one the Data Explorer would show you, for the hosts your role and tenant let you see. A query that was deleted, or that you may not read, shows as **A saved
+query that is no longer there**, with a **Remove** button. A query that can no longer run, because a field it uses was taken out, says **Could not run** and the others still count.
+A count that stopped at the scan limit of 100,000 rows has a **+**. Only the queries of the Data Explorer can be shown: the saved queries of Fleet Query and of the metric explorer
+on Trends cannot.
 
 ## API
 
@@ -319,7 +484,10 @@ authentication.
 
 A predicate is capped at 100 nodes and six levels of nesting. Both are cost
 guards: a wide shallow tree with thousands of leaves is as expensive as a deep
-one.
+one. The same goes for what a condition carries: an `in` list takes 200 values at most and
+all the lists of one query 500, and a text value takes 512 characters. Every condition is
+tried on every row of the entity, so a list of hundreds of thousands of values would keep the
+server busy for minutes. A query over the limit is refused and the answer says which limit.
 
 There is no raw SQL. Every entity's rows are fetched through the
 same path every other page uses, so the tenant and role scoping that applies to

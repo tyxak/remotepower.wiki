@@ -1,5 +1,8 @@
 # Rollouts
 
+**Where to find it:** **Patching → Rollouts**. **New rollout** opens the dialog, **One-time install**
+opens the install dialog, and the *Rolling reboot* panel sits above the list of rollouts.
+
 **Patching → Rollouts** pushes a change to the fleet in **ordered rings** —
 canary, then pilot, then broad — so a bad change is caught on a few hosts before
 it reaches everything. A rollout does one of four things:
@@ -22,18 +25,27 @@ a rollback that runs a script waits the same way when **Run command** is gated.
   fleet**, the **first N hosts**, a pasted **host-id list** (up to 500), or
   **everything else** — which takes every host the rings above it did not, so
   the last ring can't silently omit ungrouped hosts or hosts enrolled after the
-  rollout was created. Up to 10 rings.
+  rollout was created. Up to 10 rings, and a ring name has up to 40 characters.
+  The dialog starts with three rings named canary, pilot and broad, **+ Add ring**
+  adds more, and a ring with no value is skipped.
 - Percentages and counts are of the whole fleet and resolve in host-id order,
-  so `1 %` → `10 %` → everything else is disjoint and adds up. They are
+  so `1 %` → `10 %` → everything else is disjoint and adds up. A percentage is
+  rounded up: 1 % of 40 hosts is one host. They are
   re-resolved when the ring is released, not frozen at creation — a host-id
   list is the one selector that *is* frozen.
+- A ring that reaches no host (an empty group, a tag nobody carries, hosts that
+  are all quarantined) is marked done at once, but the rollout does not go on by
+  itself, even with auto-promote. Press **Promote**, or cancel it.
 - A ring is released, then **verified** before the next ring starts. The **verify
-  window** is 30 minutes per ring unless you change it (1 to 1,440 minutes). What
+  window** is 30 minutes per ring unless you change it (1 to 1,440 minutes). The
+  rollout checks its rings about every 20 seconds. What
   "verified" means depends on the action:
   - **OS package upgrades** compare each host's pending-update count with the
     count when the ring was released. Lower counts as verified, and the same
     count after an hour counts as stalled. A host with nothing pending when the
     ring is released has nothing to compare, so it does not count as verified.
+    A ring in which no host has anything pending therefore has no verified
+    host, and halts the rollout when its window ends.
   - **Agent self-update** verifies that each host heartbeats again *on the
     new agent version* — an agent that took the update command but never came
     back within 10 minutes counts as stalled, and a canary ring that goes silent
@@ -68,7 +80,7 @@ like any other (a reboot is confirmed as delivered).
 
 - **Rollouts** — a single change you want staged and verified across the fleet.
 - **[Auto-patch](auto-patch)** — recurring unattended upgrades on a schedule.
-- **[Scripts](custom-scripts)** — author and lint the script a rollout pushes.
+- **[Scripts](scripts)** — author and lint the script a rollout pushes.
 - **One-time install** — the button next to *New rollout* installs a package
   straight away through each target's package manager (apt, dnf, yum, zypper,
   pacman or apk), on one host or a whole tag, with no rings. See
@@ -78,7 +90,9 @@ like any other (a reboot is confirmed as delivered).
 
 - Progress and per-host results also appear in the batch-jobs view; live status
   updates while a rollout runs.
-- Rollouts skip quarantined hosts. The commands a ring queues wait in each
+- Rollouts skip quarantined hosts and hosts whose agent is in audit mode, and a ring waits while the
+  server is in [maintenance mode](maintenance#maintenance-mode-is-something-else). The commands a
+  ring queues wait in each
   host's queue like any other, so a
   [maintenance window](maintenance) with **Gate command/upgrade execution**
   ticked holds them until it opens.
@@ -93,3 +107,8 @@ and approval is audit-logged. Everyone who is signed in can see them. With tenan
 isolation on, a rollout belongs to the tenant of the administrator who created it:
 a tenant's administrator sees and changes only those, and a ring only reaches that
 tenant's hosts.
+
+An API key that has a host scope makes rollouts that reach the hosts of its scope and no others: a ring that names a group, a tag, some ids or
+a share of the hosts is resolved over the hosts the key could reach, so a ring of `dev` hosts made by a key limited to `prod` reaches none. Such a
+key cannot start, resume, promote, roll back or delete a rollout made by someone who has no scope, which reaches every host. It can pause or cancel any
+rollout, since that only stops it. Rollouts made before this rule carry no scope.

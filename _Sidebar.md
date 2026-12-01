@@ -17,6 +17,8 @@
 - [Troubleshooting](troubleshooting)
 - [Finding your way around](navigation)
 - [Wizards and step-by-step forms](wizards)
+- [Users and roles](users-and-roles)
+- [Environment variables](environment-variables)
 
 **Agents & devices**
 - [Agent commands](agent-commands)
@@ -27,6 +29,9 @@
 - [Host config](host-config)
 - [Agent push channel](push)
 - [App discovery](app-discovery)
+- [Tags and groups](tags-and-groups)
+- [Command history](command-history)
+- [IaC generator](iac-generator)
 
 **Monitoring & health**
 - [Self-monitoring](self-monitoring)
@@ -88,6 +93,9 @@
 - [Compliance & controls](compliance)
 - [PII scan](pii-scan)
 - [Secrets scan & canaries](secret-scan)
+- [Approvals](approvals)
+- [Audit log](audit-log)
+- [SSH keys](ssh-keys)
 - [KMIP key server](kmip)
 - [EDR coverage](edr-coverage)
 - [DNS-blocker control](dns-control)
@@ -165,7 +173,7 @@
 - [Release checklist](release-checklist)
 
 **Release notes**
+- [v8.0.2](v8.0.2)
+- [v8.0.1](v8.0.1)
 - [v8.0.0](v8.0.0)
-- [v7.5.0](v7.5.0)
-- [v7.4.9](v7.4.9)
 - [Update history](update-history)

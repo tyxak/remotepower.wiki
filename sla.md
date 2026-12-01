@@ -55,7 +55,7 @@ gives the fleet figure for the window, its target and the remaining error budget
 
 The **error budget** is the downtime your target allows in the window. A 99.9%
 target over 30 days allows about 43 minutes. The table shows how much is left (or
-how far over you are) and what share is used. The cell turns amber at 80% used.
+how far over you are) and what share is used. The cell is green at first, turns amber at 80% used and turns red once the budget is gone.
 
 On the Home page, the roster shows each host's last 7 days as a stripe of up, down
 and unknown days. It lists the 15 hosts with the worst recent history first.
@@ -72,7 +72,7 @@ most specific target wins:
 
 Click **SLA targets** on the card. The editor has a default field and overrides per
 group, tag or host. Each row takes a percentage above 0 and up to 100, for example
-99.9. A row without a name or percentage is ignored. Only an admin can change
+99.9, and a level holds at most 500 rows. A row without a name or percentage is ignored. Only an admin can change
 targets (with multi-tenancy on, only the platform operator). The change is written
 to the audit log.
 
@@ -93,7 +93,7 @@ to the audit log.
 
 ## With multi-tenancy
 
-The SLO figures and the monitors behind them belong to the organisation that runs the installation. With tenant isolation on, only users of the default tenant can open or change them. Users of every other tenant are refused, and the dashboard leaves them out of its summaries.
+Host uptime follows the hosts a user can see. A tenant's users get the figures and the stripe of their own hosts, read the SLA targets that reach those hosts, and cannot change a target: only the platform operator can. The SLO figures of the monitors ([monitors](monitors)) belong to the organisation that runs the installation instead. With tenant isolation on, only users of the default tenant can open or change them. Users of every other tenant are refused, and the dashboard leaves them out of its summaries.
 
 See also: [reports](reports), [maintenance](maintenance),
 [time-billing](time-billing) for per-customer reporting.

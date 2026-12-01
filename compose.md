@@ -1,7 +1,5 @@
 # docker compose dropdown
 
-*(v2.1.0)*
-
 Per-host buttons for **Up / Down / Restart / Pull / Logs (last 50)**
 on every `docker-compose.yml` the agent finds under `/opt`, `/home`,
 `/docker`, or `/srv`. Discovery is push-based — the agent scans on its
@@ -35,8 +33,8 @@ Excluded subdirs (prune list): `.git`, `node_modules`, `.cache`,
 
 The scan has a **5 s timeout**. If `find` doesn't return in time
 (unlikely on the configured roots; possible on very large /home trees
-with millions of files), the report is empty for that heartbeat —
-heartbeats are not blocked.
+with millions of files), the agent sends no project list for that heartbeat and the
+server keeps the last one — heartbeats are not blocked.
 
 If `docker` isn't installed at all, the scan is skipped — there's no
 point reporting projects we can't act on.
@@ -69,8 +67,9 @@ The agent adds a top-level `compose_projects` key:
 `docker compose` itself uses for `COMPOSE_PROJECT_NAME` when nothing
 overrides it, so matching the convention here keeps UI labels honest.
 
-An empty list (`"compose_projects": []`) is meaningful — it clears any
-stale entry the server had cached.
+The server accepts an empty list (`"compose_projects": []`) and stores it, which clears
+a stale entry. The Linux agent sends the list whenever docker is installed and the scan
+finished, so a host whose last project was removed shows no project at its next report.
 
 ## Server-side sanitisation
 
@@ -156,8 +155,9 @@ If `dir` isn't in the reported set, you get:
 ```
 
 If the project was added on disk after the last heartbeat, the operator
-needs to wait for the next `CONTAINER_CHECK_EVERY` cycle (max 5 min by
-default) or restart the agent to force an immediate scan.
+needs to wait for the next `CONTAINER_CHECK_EVERY` cycle (every fifth poll, so up to
+5 minutes at the default 60-second interval). Restarting the agent does not scan sooner:
+the first scan comes at the fifth poll after the start.
 
 ### Agent-side command handling
 

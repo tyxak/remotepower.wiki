@@ -211,7 +211,7 @@ deletes `/etc/sudoers.d/remotepower` if it exists.
 Example:
 
 ```
-jakob ALL=(ALL) NOPASSWD:ALL
+alice ALL=(ALL) NOPASSWD:ALL
 deploy ALL=(ALL) NOPASSWD:/usr/bin/systemctl restart nginx
 ```
 
@@ -275,7 +275,11 @@ others) are listed in [webhooks](webhooks).
 
 ## Security considerations
 
-- Only **admin users** can write host configuration.
+- Only **admin users** can write host configuration, and only they read its text.
+  The sections can hold repository lines with credentials in their URLs, wireless
+  passwords in netplan, sudoers and the account list. Any other signed-in user who may see the
+  host gets the verdict (which sections drift and when the state was collected) and
+  `redacted: true`, with no text.
 - Content is stored in `devices.json` (mode 0600).
 - Sudoers content is syntax-checked with `visudo -c` before writing.
 - `authorized_keys` files are written with mode 0600 and correct ownership.
@@ -315,7 +319,9 @@ configs** downloads `host-configs.json`: for each host that has a desired
 config or a reported one, its desired config, current config, drift, and
 whether **Enforce on host** and **Correct on drift** are on. Use it to keep a
 copy outside RemotePower or to diff hosts. The export has the config text
-in it, so keep the file as private as the hosts.
+in it, with passwords, tokens, credentials in URLs and private keys replaced by
+`<REDACTED_BY_REMOTEPOWER>`. SSH public keys stay, so a changed key shows in a diff. Keep
+the file as private as the hosts anyway.
 
 ### PUT body shape
 
@@ -329,16 +335,16 @@ in it, so keep the file as private as the hosts.
   "services":    ["nginx.service", "docker.service"],
   "users": [
     {
-      "name":            "jakob",
+      "name":            "alice",
       "shell":           "/bin/bash",
       "groups":          ["sudo", "docker"],
-      "authorized_keys": "ssh-ed25519 AAAA... jakob@workstation\n"
+      "authorized_keys": "ssh-ed25519 AAAA... alice@workstation\n"
     }
   ],
   "groups": [
     { "name": "docker", "gid": 999 }
   ],
-  "sudoers": "jakob ALL=(ALL) NOPASSWD:ALL\n",
+  "sudoers": "alice ALL=(ALL) NOPASSWD:ALL\n",
   "motd":    "Welcome to production. All access is logged.\n",
   "apply_enabled": false,
   "enforce":       false

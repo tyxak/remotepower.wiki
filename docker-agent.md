@@ -16,8 +16,8 @@ shared, so processes, ports, packages, disks and config all reflect the host.
 ## Quick start (two values, one command)
 
 1. In the RemotePower UI, open **Hosts → Enroll host → Generate Docker compose**. Copy the
-   generated `docker-compose.yml`. Your server URL and a one-time token (valid for 24 hours)
-   are already filled in.
+   generated `docker-compose.yml`. Your server URL and an enrolment token are already filled in. The token is good for 24 hours
+   and for the number of hosts in **Hosts that can use it** (one by default).
 2. On the Docker host, save it and run:
 
 ```bash
@@ -30,7 +30,7 @@ persists its credentials to the `rp-agent-creds` volume, and reports from then o
 Restarts reuse the saved credentials. There's no PIN to type.
 
 Prefer not to use the UI? Mint a token through the API (`POST /api/enrollment-tokens`,
-admin; it lasts 24 hours unless you send `expires_in` in seconds, at most 7 days) and use
+admin; it lasts 24 hours unless you send `expires_in` in seconds, at most 7 days, and enrols one host unless you send `max_uses`) and use
 [`docker/docker-compose.agent.yml`](../docker/docker-compose.agent.yml)
 from the repo, setting `RP_SERVER` and `RP_ENROLL_TOKEN`.
 
@@ -42,9 +42,9 @@ file when you want the host watched by a container and the host OS left alone.
 | Variable | Required | Default | Purpose |
 |----------|----------|---------|---------|
 | `RP_SERVER` | first boot | — | Server URL, e.g. `https://remote.example.com` |
-| `RP_ENROLL_TOKEN` | first boot | — | One-time enrollment token, good for 24 hours (also accepts `REMOTEPOWER_ENROLL_TOKEN`) |
+| `RP_ENROLL_TOKEN` | first boot | — | Enrollment token, good for 24 hours by default and for one host unless it was made for more (also accepts `REMOTEPOWER_ENROLL_TOKEN`) |
 | `RP_DEVICE_NAME` | no | host's hostname | Host display name |
-| `RP_CA_FINGERPRINT` | no | — | Pin a self-signed server's CA (SHA-256). The agent fetches `/ca.crt` over plain HTTP and refuses it unless the fingerprint matches. Add it when your server uses its own CA. |
+| `RP_CA_FINGERPRINT` | no | — | Pin a self-signed server's CA (SHA-256). The agent fetches `/ca.crt` from the server's own address (the port in `RP_SERVER` included), then from plain HTTP on port 80, and refuses it unless the fingerprint matches. Add it when your server uses its own CA. |
 | `RP_INTERVAL` | no | `60` | Heartbeat interval (seconds) |
 | `HOST_ROOT` | no | `/host` | Where the host rootfs is mounted |
 
@@ -61,7 +61,7 @@ host` and a read-only host rootfs. This covers the large majority of telemetry:
 - Resource usage (CPU, memory, disk, load, uptime)
 - Listening ports, network connections, interfaces, routes, gateway reachability
 - Host processes / top talkers
-- **Host package inventory + CVE scanning** on Debian, Ubuntu and Arch hosts (read directly from the host's package DB; see the RHEL and Fedora note below)
+- **Host package inventory + CVE scanning** on Debian, Ubuntu, Arch and Alpine hosts (read directly from the host's package DB; see the RHEL and Fedora note below)
 - Disk usage, RAID/ZFS/Btrfs health, mounts
 - Local accounts, SSH authorized_keys
 - Firewall rules, config/drift inventory (fstab, sysctl, cron, repos, netplan, …)
@@ -95,9 +95,15 @@ It reports "not available" instead of misleading host data for:
   from the container. (Install the native agent on the host if you need these.)
 - **Self-update** — the binary is baked into the image; upgrade by pulling a
   newer image tag, never in place.
+- **The host's own tools** — the agent runs the tools of its image, not the host's. The host's
+  [What this agent can see](troubleshooting) panel lists which host paths are mapped into the
+  container, and says **not available in a container** for a tool it cannot run.
+- **Check for updates now** — refreshing the package lists would refresh the lists of the agent's own
+  image, or write into a host file system that was mounted read-only. The host's
+  [Packages section](patches#refreshing-the-package-lists) says "not available in a container".
 - **Pending-update count on non-Debian hosts** — the installed-package inventory works on
-  Debian/Ubuntu and Arch hosts, but the "updates available" count is computed for
-  apt hosts only. For dnf and pacman hosts it stays *unknown*, never a false `0`. CVE scanning
+  Debian/Ubuntu, Arch and Alpine hosts, but the "updates available" count is computed for
+  apt hosts only. For dnf, pacman and apk hosts it stays *unknown*, never a false `0`. CVE scanning
   needs the package inventory and the OSV ecosystems described in [cve](cve).
 - **Package inventory on RHEL and Fedora hosts** — the rpm database is a binary store, and the
   agent image does not ship the `rpm` tool. The agent sends no package list for such a host, so

@@ -130,7 +130,7 @@ as the more interesting half of this document.
   The sidebar groups expose `aria-expanded`, and every tab in a tab strip (28 in
   the static markup, among them the 14 Settings tabs) exposes `aria-selected`;
   the same function that sets the visual state writes the attribute.
-- **Table headers** in the static markup mostly use `scope="col"` (583 of 642
+- **Table headers** in the static markup mostly use `scope="col"` (634 of 693
   `<th>` elements at this release) — see the limitations for the tables
   JavaScript renders.
 - **Status messages** (toasts) live in a `role="status" aria-live="polite"`
@@ -152,9 +152,11 @@ as the more interesting half of this document.
 - **Reduced motion is respected.** `@media (prefers-reduced-motion: reduce)`
   blocks disable the status-dot pulse, page/row transitions, ring animations
   and every other informative-motion effect.
-- **Text resizing and reflow** rely on the browser: the layout is
-  flex/grid-based with a responsive sidebar (248px → 56px collapsed → off-canvas
-  on mobile), and panels scroll internally rather than growing without bound.
+- **Text resizing and reflow** work with the browser's own zoom, and the
+  interface has a **Text size** setting of its own (the user menu, or My Account →
+  Appearance: ten steps from 80% to 300%). The layout is flex/grid-based with a
+  responsive sidebar (248px → 56px collapsed → off-canvas on mobile), and panels
+  scroll internally rather than growing without bound.
 - **Language and direction.** The interface ships in **7 languages** — English,
   Mandarin, Hindi, Spanish, Arabic, German, French. Switching language sets both
   `lang` and `dir` on `<html>`; **Arabic renders right-to-left**, with the
@@ -169,9 +171,10 @@ These are real, current, and each one is a reason a criterion below is marked
 
 ### 1. Most form errors are not identified programmatically — WCAG 2.1 AA partial failure (SC 3.3.1)
 
-**Four forms** mark the offending field with `aria-invalid`, style it visibly
-and move focus to it: sign-in, the step-up prompt, adding a user, and
-Settings → Alert parameters.
+**A few forms** mark the offending field with `aria-invalid`, style it visibly
+and move focus to it: sign-in, the step-up prompt, adding a user, the **Hosts that can
+use it** box of the enrol dialog, Settings → Alert parameters, every wizard and the
+**Step by step** mode of a long form (see [wizards](wizards)).
 
 **Everywhere else — roughly 185 validation paths — does not.** A client-side
 validation failure like "Name is required", "Pick at least one host" or
@@ -218,8 +221,8 @@ palette has the full pattern; the pickers can converge on it.
 
 ### 4. JavaScript-rendered table headers mostly lack `scope`
 
-The static markup is good (583 of 642 headers scoped), but of the 581 `<th>`
-elements generated from JavaScript template strings only 38 carry
+The static markup is good (634 of 693 headers scoped), but of the 608 `<th>`
+elements generated from JavaScript template strings only 45 carry
 `scope="col"`. Browsers infer column association for simple tables, so this is
 usually recoverable by assistive technology — but it is not stated explicitly
 and is not guaranteed for the more complex tables.
@@ -253,7 +256,7 @@ do not read this as either a pass or a fail.
 | 1.3.5 Identify Input Purpose | AA | Partially supports | Login fields use standard `autocomplete`; most operational fields (host names, thresholds, filters) have no WCAG-defined input purpose to identify. |
 | 1.4.1 Use of Colour | A | Supports | Status is carried by text/badges alongside colour; the active nav item uses `aria-current`, not colour alone. |
 | 1.4.3 Contrast (Minimum) | AA | Supports | Default theme: enforced by the axe `color-contrast` rule on rendered pages, no exemptions. Other themes: every accent/surface pairing checked at the token level by `tests/test_v642_css.py`. |
-| 1.4.4 Resize Text | AA | Supports | Relative layout; no `user-scalable=no`. |
+| 1.4.4 Resize Text | AA | Supports | Relative layout; no `user-scalable=no`; a Text size setting of 80% to 300%. |
 | 1.4.5 Images of Text | AA | Supports | All UI text is real text; icons are SVG. |
 | 1.4.10 Reflow | AA | Not evaluated | The layout is responsive to mobile widths, but 400%-zoom reflow has not been formally tested. |
 | 1.4.11 Non-text Contrast | AA | Partially supports | Covered by axe for what it can measure; the focus ring and hairline borders were tuned per theme but no separate manual pass was done. |
@@ -292,7 +295,7 @@ do not read this as either a pass or a fail.
 | 3.2.2 On Input | A | Supports | Changing a control's value does not submit or navigate; explicit Save/Apply throughout. |
 | 3.2.3 Consistent Navigation | AA | Supports | One sidebar, one topbar, same order on every page. |
 | 3.2.4 Consistent Identification | AA | Supports | Actions with the same function use the same icon and label everywhere. |
-| **3.3.1 Error Identification** | **A** | **Partially supports** | Four forms (sign-in, step-up, add-user, Alert parameters) mark the offending field with `aria-invalid`, style it visibly and move focus to it. The remaining ~185 validation paths deliver an auto-dismissing toast with no `aria-invalid`, no `aria-describedby` and no association to the field (limitation 1). |
+| **3.3.1 Error Identification** | **A** | **Partially supports** | A few forms (sign-in, step-up, add-user, Alert parameters, the enrol dialog's host count, the wizards and the step-by-step mode) mark the offending field with `aria-invalid`, style it visibly and move focus to it. The remaining ~185 validation paths deliver an auto-dismissing toast with no `aria-invalid`, no `aria-describedby` and no association to the field (limitation 1). |
 | 3.3.2 Labels or Instructions | A | Supports | Every control in the static interface has an accessible name and most have hint text; the command palette input has its own `aria-label`. |
 | 3.3.3 Error Suggestion | AA | Partially supports | Message text usually says what to fix ("Pick at least one host"); it is not programmatically attached to the field. |
 | 3.3.4 Error Prevention (Legal, Financial, Data) | AA | Supports | Destructive fan-out operations require explicit — sometimes typed — confirmation; low-risk deletes are deferred with Undo; configuration history allows rollback. |

@@ -8,7 +8,9 @@ window opens.
 
 ## How it works
 
-A window has a scope, a schedule and, optionally, a list of events.
+A window has a scope, a schedule and, optionally, a list of events. **New window**
+opens the dialog. Its **Step by step** switch shows the form a few fields at a
+time (see [Wizards](wizards#step-by-step)).
 
 - **Scope.** A single **host**, a **group**, a **site**, a **tag**, a **smart
   group**, or the whole fleet (**Entire fleet**). Site and tag are the ones to
@@ -121,7 +123,12 @@ before it.
 
 ## Where else a window counts
 
-- **Calendar.** Active and upcoming windows show on the [Calendar](calendar).
+- **Dashboard and calendar feed.** Active and upcoming windows show in the
+  **Upcoming** card on the dashboard. A one-shot window is also in the
+  `/api/schedule.ics` feed (see [Scheduled Commands](schedule#calendar-feed));
+  recurring windows and windows that follow a time period are not. The [Calendar](calendar) page lists calendar
+  events only, so a window you make by hand is not on its grid. An auto-patch
+  policy adds an event of its own there.
 - **Uptime and SLA.** Time inside a **one-shot** window does not count as downtime
   in the [SLA](sla) figures. Recurring windows and windows that follow a time
   period are not subtracted.
@@ -147,6 +154,9 @@ before it.
   characters, *Scheduled maintenance* if blank) and, for a one-shot window, the
   start and end, never the reason or the host names. The dialog does not show
   these two fields, and saving a window in the dialog leaves them as they are.
+  The page is the platform operator's, so only the operator sets these two fields: a
+  tenant's administrator and a key or role limited to part of the fleet answer `403`,
+  and a window of theirs is never announced.
 
 ## Maintenance mode is something else
 
@@ -172,6 +182,9 @@ not a window: it has no schedule, and it does not hold alerts. The API is
 
 Everyone who is signed in can see the windows. Creating, editing and deleting
 them is admin-only and audit-logged.
+
+An API key that has a host scope makes windows that cover the hosts of its scope and no others, even for the scope `global`. Such a key cannot
+edit or delete a window made by someone who has no scope. Windows made before this rule carry no scope.
 
 Under multi-tenancy a window belongs to the tenant that created it and only
 covers that tenant's hosts. Maintenance mode is a switch for the whole
