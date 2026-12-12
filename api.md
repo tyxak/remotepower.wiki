@@ -1,7 +1,7 @@
 # API reference
 
 > **This page is a curated tour of the most-used endpoints, not the full surface.**
-> RemotePower exposes **819 paths**. The complete, always-current reference is
+> RemotePower exposes **825 paths**. The complete, always-current reference is
 > generated from the live route table — browse it interactively at
 > **`/swagger.html`**, or fetch the OpenAPI 3.1 document at
 > **`/api/openapi.json`**. Everything shipped is in there; this page is hand-written
@@ -202,6 +202,11 @@ Every route is also reachable under the permanent `/api/v1/...` alias.
 | `POST` | `/api/scan-schedules` | scan | Create a recurring (cron) scan. A verified external target is for the platform operator |
 | `POST` | `/api/scan-schedules/:id/run` | scan | Run a scheduled scan now |
 | `DELETE` | `/api/scan-schedules/:id` | scan | Delete a schedule |
+| `GET` | `/api/ai-hunt` | | AI hunt findings on the hosts you can see; the platform operator also gets the settings and the debug log ([ai-hunt](ai-hunt)) |
+| `POST` | `/api/ai-hunt/settings` | operator | Change the AI hunt's settings |
+| `POST` | `/api/ai-hunt/run` | operator | Make every host due for a run |
+| `POST` | `/api/ai-hunt/ignore` | operator | Ignore an address or network and lift what the hunt blocked |
+| `POST` | `/api/ai-hunt/clear` | operator | Dismiss one finding, all of them, or empty the debug log |
 
 ### Fleet & server control
 | Method | Endpoint | Auth | Description |

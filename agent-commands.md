@@ -90,6 +90,13 @@ sudo touch /etc/remotepower/require-signed-commands
 #  macOS:   same /etc/remotepower paths (needs gpg: `brew install gnupg`)
 ```
 
+**Post-quantum signatures (8.0.3).** When the server also holds an ML-DSA-87 key (see
+[fleet-management](fleet-management#post-quantum-signatures-ml-dsa-87)), each command
+carries a second signature over the same text and time. Pin that key as `release-mldsa.pub`
+in the same folder and the agent checks it too; with both keys pinned, both signatures must
+verify. Create `require-pq-signatures` instead of, or beside, `require-signed-commands` to
+refuse every command without a valid ML-DSA-87 signature.
+
 With the flag set, the agent **refuses** any command that is unsigned, fails
 verification, targets a different host, carries a timestamp outside a 15-minute window,
 or repeats a command it already accepted. It reports the refusal as the command's output
@@ -97,7 +104,10 @@ or repeats a command it already accepted. It reports the refusal as the command'
 memory of accepted commands lives in the running process, so a restart inside the
 window forgets it.
 
-**Scripts, host config and quarantine are declined too.** The flag exists for one
+**Scripts, host config and quarantine are declined too.** Either marker,
+`require-signed-commands` or `require-pq-signatures` (the latter since 8.0.4), closes
+these channels. Where these guides say a host with `require-signed-commands` refuses
+something, a host with `require-pq-signatures` refuses it too. The flag exists for one
 situation: you no longer trust the server or its database. Three other things that
 arrive in the heartbeat can run code or move files with the agent's privileges: assigned
 **custom scripts** (shell, as root), pushed **host configuration** (system file writes
@@ -105,6 +115,9 @@ and `systemctl`) and the **quarantine** action of Integrity Guard checks. Signat
 not cover those payloads, so while the flag is set the agent declines them and says so
 in its log. Detection keeps working. Turning the flag on therefore narrows what works:
 scripts, host-config push and quarantine stop applying on that host.
+
+A host with either flag also declines *Import from agent* (its DNS credentials stay on the host), and its `file_contains`
+checks skip credential files, the ones log watching refuses to read. Audit mode skips them too.
 
 **What this buys, and what it does not.** Tampering with the server's command queue at
 rest (a database compromise, storage tampering, a leaked database credential), a

@@ -79,7 +79,8 @@ operator).
   makes an Ed25519 key that stays on the server. **Sign current agent** signs the published
   Linux, Windows and macOS agents (the ones that are published) and asks for your admin password first (an account with no local password, such
   as an SSO account, is not asked; the audit log records the signing either way).
-  **Regenerate key** replaces the key, and agents pinned to the old public key then reject
+  An API key cannot sign, replace the key or switch signing off.
+  **Regenerate key** asks for your password in the same way, replaces the key, and agents pinned to the old public key then reject
   updates until you pin the new one. The private key lives on the server, so this protects
   against tampering at rest, not against a full server compromise (the page says so).
 - **Pin the key on each host:** copy the public key to `release.pub`
@@ -106,6 +107,36 @@ operator).
   Windows or macOS host that pinned a key could not update: sign again once after you update.
   The agent scripts themselves carry no code signature of the operating system (no
   Authenticode, no notarisation); the detached GPG signature is the check.
+
+#### Post-quantum signatures (ML-DSA-87)
+
+The GPG key is Ed25519. A large enough quantum computer could forge an Ed25519 signature, so
+from 8.0.3 every release and every command can also carry an **ML-DSA-87** signature (FIPS 204,
+the signature algorithm of the NSA's CNSA 2.0 suite). The agents check it with the Python
+standard library, so no host needs a new package.
+
+- **Generate signing key** makes an ML-DSA-87 key beside the GPG key. On a server that already
+  has a GPG key it makes only the ML-DSA key, so the `release.pub` your hosts pinned stays
+  valid. A server without `gpg` can sign with ML-DSA alone. **Sign current agent** and
+  `deploy-server.sh` write `<agent file>.mldsa` beside each `.asc`.
+- **Pin it on each host:** copy the ML-DSA public key from the Release Signing page (one base64
+  line) to `release-mldsa.pub` in the same folder as `release.pub`. From then on the agent
+  refuses an update whose ML-DSA signature is missing or wrong. With both files pinned, both
+  signatures must verify, so a forged GPG signature alone gets nothing through.
+- **`require-pq-signatures`** in the same folder refuses every update and every command that
+  has no valid ML-DSA signature. It also switches the signed-command check on, as
+  `require-signed-commands` does, and from 8.0.4 it declines what that marker declines:
+  custom scripts, pushed host configuration and the other instructions no signature covers
+  (see [Signed commands](agent-commands#signed-commands)). Update the agents.
+- **Off-server signing:** `tools/pq-sign.py keygen --dir <folder>` makes a key on another
+  machine, and `tools/pq-sign.py sign --dir <folder> <agent files>` writes the `.mldsa` files
+  for you to copy next to the published agents. Give the server the public key as
+  `release_mldsa_pubkey` in `POST /api/config` so its own check can read the signatures.
+  `tools/pq-sign.py verify` checks a signature with the standard library alone.
+- **Post-quantum readiness:** the Release Signing page counts how many hosts pin an ML-DSA-87
+  key (each agent from 8.0.3 reports which keys it pins, by name only), how many sshd and
+  OpenSSL installations can do a post-quantum key exchange, and how many TLS targets agree a
+  hybrid ML-KEM key exchange. It lists the hosts and targets to act on.
 
 When the server holds a signing key, it signs every command it sends with the same key; see
 [agent-commands](agent-commands#signed-commands). A signed release that is older than

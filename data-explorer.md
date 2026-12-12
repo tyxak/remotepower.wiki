@@ -189,6 +189,7 @@ never reported SMART. A host with no hardware report at all is empty in the firs
 | `secure_boot` | |
 | `autoupdate_enabled`, `autoupdate_mechanism` | |
 | `ssh_root_login`, `ssh_password_auth`, `ssh_empty_passwords`, `ssh_x11_forwarding` | the resolved sshd values, as strings (`"no"`, `"yes"`, `"prohibit-password"`) |
+| `openssl_version`, `openssh_version` | the versions a Linux host reports, the ones the post-quantum readiness view judges *(8.0.4)* |
 | `clock_synced`, `clock_offset_ms` | a skewed clock breaks log correlation and certificate validation |
 | `battery_pct`, `battery_health_pct` | |
 | `audit_mode` | the agent is in read-only mode and refuses every command |
@@ -344,7 +345,7 @@ is on.
 
 What the last [Detections](detections) sweep found, one row for each finding. `rule` is the rule's id (`interpreter_egress`) and `rule_title` its name, `severity` is the one the
 rule found, `detail` is the sentence of the alert, and `raised_at` is empty for a finding that was held back or has not been raised yet. A host shows its five worst findings. The
-entity is listed, and answers, only while the Detections module is on.
+entity is listed, and answers, only while the Detections module or the [AI hunt](ai-hunt) is on. The hunt's findings are rows too, under the rule `ai_hunt`.
 
 ### `hardware`
 

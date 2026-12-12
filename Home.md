@@ -4,8 +4,8 @@
 Linux, Windows, and macOS — with agent and agentless devices, a homelab
 integrations layer, and an AI assistant. Single Python backend, no build step.
 
-> Current release: **v8.0.2 "C0verMatters"** — see the
-> [v8.0.2 release notes](v8.0.2). Full history in
+> Current release: **v8.0.4 "H0untMatters"** — see the
+> [v8.0.4 release notes](v8.0.4). Full history in
 > [CHANGELOG.md](https://github.com/tyxak/remotepower/blob/main/CHANGELOG.md).
 
 This wiki is generated from the project's `docs/` tree. The repository
@@ -59,5 +59,5 @@ fastest start; the pages below go deep.
 
 ## Release notes
 
-- **[v8.0.2](v8.0.2)** · **[v8.0.1](v8.0.1)** · **[v8.0.0](v8.0.0)**
+- **[v8.0.4](v8.0.4)** · **[v8.0.3](v8.0.3)** · **[v8.0.2](v8.0.2)**
 - **[Update history](update-history)** · [Full CHANGELOG](https://github.com/tyxak/remotepower/blob/main/CHANGELOG.md)

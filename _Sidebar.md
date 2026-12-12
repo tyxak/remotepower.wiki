@@ -84,6 +84,7 @@
 - [Security advisory](security-advisory)
 - [SSH gateway](sshgw)
 - [Threat intel (IP reputation)](ip-intel)
+- [AI hunt](ai-hunt)
 - [Traffic (what hosts talk to)](traffic)
 - [Detections](detections)
 - [Threat intel edge sources (Cloudflare, honeypot)](edge-sources)
@@ -173,7 +174,7 @@
 - [Release checklist](release-checklist)
 
 **Release notes**
+- [v8.0.4](v8.0.4)
+- [v8.0.3](v8.0.3)
 - [v8.0.2](v8.0.2)
-- [v8.0.1](v8.0.1)
-- [v8.0.0](v8.0.0)
 - [Update history](update-history)
